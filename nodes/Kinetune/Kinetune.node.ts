@@ -4209,7 +4209,7 @@ export class Kinetune implements INodeType {
 						name: 'Describe a Made-Up Person',
 						value: 'describe',
 						description:
-							'No photos: a made-up adult from a description, drawn for credits (needs a plan) and kept AI-made',
+							'No photos: a made-up person of any age from a description, drawn for credits (needs a plan) and kept AI-made',
 					},
 				],
 				displayOptions: { show: { operation: ['startCharacter'] } },
@@ -4223,7 +4223,7 @@ export class Kinetune implements INodeType {
 				required: true,
 				placeholder: 'Late twenties, tall and athletic. A short silver bob, freckles…',
 				description:
-					'Who they are: looks, age, build, hair, style (10 to 600 characters). A made-up adult, never a real or famous person.',
+					'Who they are: looks, age, build, hair, style (10 to 600 characters). A made-up person of any age, never a real or famous person.',
 				displayOptions: { show: { operation: ['startCharacter'], characterMode: ['describe'] } },
 			},
 			{
@@ -5624,7 +5624,7 @@ export class Kinetune implements INodeType {
 								typeOptions: { rows: 3 },
 								default: '',
 								description:
-									'Optional: how they look, edited (a made-up adult, never a real or famous person)',
+									'Optional: how they look, edited (a made-up person of any age, never a real or famous person)',
 							},
 							{
 								displayName: 'Kit Character Instead (Handle)',

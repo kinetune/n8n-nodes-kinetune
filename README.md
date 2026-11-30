@@ -325,6 +325,10 @@ MIT
 
 ## Changelog
 
+### 6.4.1
+
+- **Describe a Made-Up Person** and a casting's people can be any age the story needs: a child, a teenager, an adult or an elder. A real person (photos, camera) must still be an adult.
+
 ### 6.4.0
 
 - Clips cut from a music video's sung shots answer **sync** (their song and seconds) and play only on their own words in that song's lyric videos, from their own frame, at speed 1; **Create Lyric Video** with your own clips refuses one placed elsewhere. Shots where nobody sings play anywhere.
