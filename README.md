@@ -325,6 +325,10 @@ MIT
 
 ## Changelog
 
+### 6.4.2
+
+- **List Videos**' Status choices in alphabetical order (the release check refused 6.3.0 to 6.4.1, so this is the first of them on npm).
+
 ### 6.4.1
 
 - **Describe a Made-Up Person** and a casting's people can be any age the story needs: a child, a teenager, an adult or an elder. A real person (photos, camera) must still be an adult.
