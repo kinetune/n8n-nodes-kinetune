@@ -34,7 +34,7 @@ Every operation of the [Kinetune](https://kinetune.com/?utm_source=github&utm_me
 
 | | What you get | Resource |
 |---|---|---|
-| 🎬 | **AI music videos**: the artist performs the song, lip-synced | Music Video Shot List, Video |
+| 🎬 | **AI music videos**: the artist performs the song, lip-synced | Music Video Storyboard, Video |
 | 🎤 | **Lyric videos** in 9:16, 16:9 and 1:1, over clips or a visualizer | Video |
 | 🔁 | **Spotify Canvas**: 3 to 8 second loops | Video |
 | 🖼️ | **Cover art** made from what the song is about | Cover |
@@ -71,7 +71,7 @@ Every operation of the [Kinetune](https://kinetune.com/?utm_source=github&utm_me
 
 ## Every operation
 
-Pick a **Resource** (Account, Artist, Artist Page, Character, Clip, Clip Folder, Cover, Idea, Kit, Look, Music Video Shot List, Song, Song Creation, Song Import, Video), then its **Operation**. Workflows made with version 1 of the node keep their single Operation list.
+Pick a **Resource** (Account, Artist, Artist Page, Character, Clip, Clip Folder, Cover, Idea, Kit, Look, Motion Video, Music Video Storyboard, Song, Song Creation, Song Import, Video), then its **Operation**. Workflows made with version 1 of the node keep their single Operation list.
 
 | Area | What you can do |
 |---|---|
@@ -256,15 +256,16 @@ A **Music Video** has the song's artist perform it lip-synced, in an AI music vi
 The price follows the length, and it takes about 5 minutes per minute of song. A real person in a model that needs a face check passes it first (**Start Face Check** gives the page they open on their phone).
 
 <details>
-<summary><b>The shot list</b></summary>
+<summary><b>The storyboard</b></summary>
 
 <br>
 
-- **Write Music Video Shot List** takes the same fields and the **Credits** it costs (**List Music Video Drafts**: `price.credits`; a rewrite costs the same, charged once written, nothing if it fails). It returns, in about a minute, the director's concept and its shots (cut between the song's lines) with their lyrics, how each comes in (a cut, or carrying on in a continuous take) and how it is framed (`camera`: size, angle and move).
+- Ideas first, if you want options: **List Music Video Ideas** gives every idea written for the song and what new ones cost (`price.counts`); **Write Music Video Ideas** writes one (**Ideas**: up to three) for the same fields and that **Credits**, each a title, logline, look and who is in it, away from the song's ideas already written (**Get Music Video Ideas** reads them with **Wait for the Ideas** off; **Delete Music Video Idea** removes one). Put the one picked in **Idea: Ideas ID** and **Idea: Number**, and the storyboard is written from it.
+- **Write Music Video Storyboard** takes the same fields and the **Credits** it costs (**List Music Video Drafts**: `price.credits`; a rewrite costs the same, charged once written, nothing if it fails). It returns, in about a minute, the director's concept and its shots (cut between the song's lines) with their lyrics, how each comes in (a cut, or carrying on in a continuous take) and how it is framed (`camera`: size, angle and move).
 - **Shots Meet** is Edited (the shots meet with a cut) or Continuous Takes.
 - Under **Revise**, give a plan id and a note to rewrite it (the next draft).
-- When it's right, quote and create with its **Plan ID**: the video is made from exactly that plan, with no creative direction line in its quote (the shot list was paid for).
-- **Plan Music Video** waits the minute or more the director takes; with **Wait for the Shot List** off it answers at once with the shot list being written, and **Get Music Video Plan Being Written** reads it, its shots as they are written, until its `status` is `ready` (`plan_id`).
+- When it's right, quote and create with its **Plan ID**: the video is made from exactly that plan, with no creative direction line in its quote (the storyboard was paid for).
+- **Plan Music Video** waits the minute or more the director takes; with **Wait for the Storyboard** off it answers at once with the storyboard being written, and **Get Music Video Plan Being Written** reads it, its shots as they are written, until its `status` is `ready` (`plan_id`).
 - **Test the Chorus First** makes only the plan's chorus shots (about 20 seconds) at 480p for a fraction of the price, to check the face, the look and the lip-sync; the quote's `test` says which shots and seconds. Then order the whole video with the same Plan ID.
 - **Outfit From the Kit** dresses the artist in a kit outfit in every shot; leave it empty and the director dresses them.
 - **Only What's in My Kit** keeps the video to what the kit's pictures show (no other place, prop, person or lighting change): on by default once the direction names a kit piece by @handle; choose On or Off to decide yourself.
@@ -273,15 +274,15 @@ The price follows the length, and it takes about 5 minutes per minute of song. A
 </details>
 
 <details>
-<summary><b>The artist kit, place angles and shot list pictures</b></summary>
+<summary><b>The artist kit, place angles and storyboard pictures</b></summary>
 
 <br>
 
 - **The kit** holds the artist's outfits and the workspace's places and props, each with an @handle. **Add Kit Piece** takes an image from a binary property, a link or a stock photo (Search Stock), with an optional **Crop** rectangle (a prop cut out of a bigger photo).
 - Name a piece in **Direction** (`the @blue-set on the @rooftop`) and it is used exactly as it is; the director designs the rest. Words in (parentheses) in the lyrics are backing vocals, sung off camera.
 - **Draw Place Angles** draws a kit place again from other sides (Three-Quarter, Side, Low): leave **Draw Them** off for the price, then turn it on (with the **Credits** shown) to draw them, about a minute. Each comes back as a new place, `pending` until **Change Kit Piece** with **Keep (A Pending Piece)** keeps it or **Delete Kit Piece** leaves it out. A direction that names places of one set gets them as one set: the director cuts between the angles.
-- **List Shot List Pictures** shows every picture its shots are made from that is drawn (its places and their angles, the outfits drawn on its people, the props the director designed), each by key (`place:3`, `outfit:1`, `outfit:world`, `person:1`, `prop:2`) with its price and its picture once drawn.
-- **Draw Shot List Pictures** draws them now to see them before the video: leave **Draw Them** off for the price, then turn it on with the **Credits** shown. Those not drawn are drawn with the video, in its quote. Every drawn picture also waits in the artist's kit, `pending`, until **Change Kit Piece** with **Keep (A Pending Piece)** keeps it or **Delete Kit Piece** leaves it out.
+- **List Storyboard Pictures** shows every picture its shots are made from that is drawn (its places and their angles, the outfits drawn on its people, the props the director designed), each by key (`place:3`, `outfit:1`, `outfit:world`, `person:1`, `prop:2`) with its price and its picture once drawn.
+- **Draw Storyboard Pictures** draws them now to see them before the video: leave **Draw Them** off for the price, then turn it on with the **Credits** shown. Those not drawn are drawn with the video, in its quote. Every drawn picture also waits in the artist's kit, `pending`, until **Change Kit Piece** with **Keep (A Pending Piece)** keeps it or **Delete Kit Piece** leaves it out.
 - **Leave Out a Set Angle** writes the next version without one angle.
 
 </details>
@@ -299,6 +300,22 @@ While `revisable_until` (Get Video) is ahead:
 - A delivered music video's `shots[].frame_url` is a picture of each shot as it came out, and `music_video.review` is the director's notes: each shot that needs a fix or could be better, with `finding`, `at_seconds` and a ready revision `note` to pass to **Revise Music Video Shot** (an empty list: every shot passed).
 
 </details>
+
+### Motion videos
+
+A **Motion Video** is a music video made with code: worlds, light, camera and type that move with the song.
+
+- **List Motion Video Drafts** gives a song's plans, every idea written for it (`ideas`: each with its `plan_id`, `index` and the `draft` built from it) and what ideas cost (`price.counts`: one, two or three).
+- **Write Motion Video Ideas** writes one idea (**Ideas**: up to three) for that **Credits** (a **Direction**, **Kind**, **Visual Style**, **Format** and **Length** are optional), each different from every idea already written for the song; each has a picture and what its score costs (`score_credits`). **Revise** follows an earlier plan, with a note.
+- Who is in it: **Artist On Screen** puts the artist in every idea (from their character sheet) or in none, and **Cast** set to **Exactly These People** casts only the **People** listed (each a **Who** with a **Look**, or a saved character's **Character Handle** drawn from its sheet). List Motion Video Drafts' `story_people` suggests who the song's story names; each idea answers who it casts (`cast`).
+- **Write Motion Video Storyboard** writes the shots of the **Idea** picked, for its `board_credits`: each shot with its time, the director's note and the picture it will use, nothing drawn yet. **Set Motion Video Shot Picture** shows a **Shot** with another of its pictures, free; **Change Motion Video Shot** with **New Picture** adds a picture you describe. **Draw Motion Video** then draws the pictures its shots use, for the plan's `draw_credits`.
+- **Write Motion Video Score** does both in one go, for the same total; **Get Motion Video Plan** reads a plan while it is written and after, and **Get Motion Video Preview** gives what a player needs to play it once drawn, free.
+- **Change Motion Video Shot** changes one **Shot** of a written score from a **Note** in your words, for the plan's `revise_credits`. The change is a new draft (follow its ID); when the director can't make it and keep it on the music, nothing is charged.
+- **Edit Motion Video** edits a drawn draft by hand, free: its shots, look and captions as **Get Motion Video Preview** gives them (`score`), with what changed. The first edit is a new version (follow its ID), then it saves on that version. **Edited From** (the plan's `updated_at`) refuses an edit of a draft changed since.
+- **Delete Motion Video Idea** removes an **Idea** (its plan's ID and index) from the song's ideas library for good, with every storyboard and draft built from it. Videos made from it stay, and nothing is refunded. An idea whose draft is being built waits until it's ready. Writing a storyboard again for an idea that has one gives a new draft beside it; the earlier one stays.
+- **List Motion Video Storyboard Versions** lists every version of a storyboard (its first one, each rewrite, each shot changed and its drawing), oldest first, with the note each was written from and whether a video was made from it; **Delete Motion Video Storyboard Version** deletes one a video wasn't made from (its pictures stay, nothing is refunded).
+- Then **Quote Video** and **Create Video** with **Video Type** Motion Video and the **Motion Video Plan ID** (and **Formats**, else the plan's). A plan's pictures each carry a `label` (what it shows, in plain words; null on older plans: use `name`).
+- Or **Made From** set to **Made for Me**: **Quote Video** and **Create Video** with a **Direction**, **Kind**, **Visual Style**, **Artist On Screen**, **Cast (JSON)** and **Length** instead of a plan. One video writes an idea, its storyboard, draws and renders it with no stop; the quote prices each step (the pictures at the most it may draw: those not drawn are given back, and when it fails only the steps made are charged).
 
 ## Good to know
 
@@ -324,6 +341,38 @@ While `revisable_until` (Get Video) is ahead:
 MIT
 
 ## Changelog
+
+### 6.11.0
+
+- **Edit Motion Video**: a drawn motion video's shots, look and captions edited by hand, free.
+- **Cast Motion Video**: the people an idea casts, proposed to be drawn as character sheets.
+
+### 6.10.0
+
+- **List Music Video Ideas**, **Write Music Video Ideas**, **Get Music Video Ideas** and **Delete Music Video Idea**: ideas for a song's music video to pick from, paid per count; **Idea: Ideas ID** and **Idea: Number** build a storyboard (or a video without one) on the idea picked.
+- Motion videos: **Made From** **Made for Me** quotes and creates a motion video from a brief in one go (an idea, its storyboard, drawn and rendered), or from one of the song's ideas (**Idea Plan ID** and **Idea Number**: none is written).
+
+### 6.9.0
+
+- **MAGI-2** joins the music video models (`magi-2`, 1080p). It doesn’t lip-sync to a song: its videos have nobody singing on camera, under your song, in the kinds that work that way. Like every model, it can be ordered once Get Options lists it for you.
+- **List Motion Video Storyboard Versions** and **Delete Motion Video Storyboard Version**: a motion video storyboard keeps every version, like a music video's.
+- A music video's shot list is now its storyboard: the **Music Video Storyboard** resource and its operations (**Write Music Video Storyboard**, **List Storyboard Versions**…) are renamed; workflows keep working (the values are unchanged).
+
+### 6.8.0
+
+- **Delete Motion Video Idea**: an idea leaves the song's ideas library for good, with its storyboards and drafts; videos made from it stay.
+
+### 6.7.0
+
+- **Write Motion Video Storyboard**, **Set Motion Video Shot Picture** and **Draw Motion Video**: a motion video's shots written first, read and changed (a shot's picture swapped free, or a new one described), then drawn. **Change Motion Video Shot** takes **New Picture**.
+
+### 6.6.0
+
+- **Write Motion Video Ideas** writes one idea by default: **Ideas** asks for up to three, each different from every idea already written for the song. **List Motion Video Drafts** lists every idea written for the song with the draft built from each, and the price of one, two or three ideas.
+
+### 6.5.0
+
+- **Write Motion Video Ideas** takes **Artist On Screen** and a **Cast**: exactly who all three ideas cast, each person described by a look or played by one of your saved characters.
 
 ### 6.4.2
 

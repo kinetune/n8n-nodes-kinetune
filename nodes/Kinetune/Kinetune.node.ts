@@ -605,6 +605,31 @@ function musicVideoBrief(ctx: IExecuteFunctions, index: number) {
 		...(String(ctx.getNodeParameter('musicCastMode', index, '') || '') === 'exact'
 			? { cast_mode: 'exact' }
 			: {}),
+		// One of the song's ideas (Write Music Video Ideas) the director builds it on.
+		...(() => {
+			const ideas = String(ctx.getNodeParameter('musicIdeasId', index, '') || '').trim();
+			return ideas
+				? {
+						idea: {
+							ideas_id: ideas,
+							index: Number(ctx.getNodeParameter('musicIdeaIndex', index, 1)) || 1,
+						},
+					}
+				: {};
+		})(),
+	};
+}
+// Ideas for a music video of the song (one to three, each away from the song's ideas already written), for the brief set here.
+function musicVideoIdeasRequest(ctx: IExecuteFunctions, index: number) {
+	const brief: Record<string, unknown> = musicVideoBrief(ctx, index);
+	delete brief.idea;
+	const wait = ctx.getNodeParameter('musicIdeasWait', index, true) !== false;
+	return {
+		song_id: locatorValue(ctx, 'songId', index),
+		...brief,
+		count: Number(ctx.getNodeParameter('musicIdeasCount', index, 1)) || 1,
+		credits: Number(ctx.getNodeParameter('musicIdeasCredits', index, 0)),
+		...(wait ? {} : { wait: false }),
 	};
 }
 // A music video from a plan (Plan ID: its brief replaces the fields) or from the brief. A test of the plan is one video, made at 480p
@@ -649,6 +674,135 @@ function musicVideoRequest(ctx: IExecuteFunctions, index: number) {
 					},
 				}
 			: {}),
+	};
+}
+// A motion video: a plan's score rendered, in the formats chosen (none: the plan's own).
+// Or made for you (Made From: a brief): one video writes an idea for the brief, its storyboard, draws and renders it.
+function motionVideoRequest(ctx: IExecuteFunctions, index: number) {
+	const ratios = ctx.getNodeParameter('motionAspectRatios', index, []) as string[];
+	const formats = ratios.length ? { aspect_ratios: ratios } : {};
+	if (String(ctx.getNodeParameter('motionFrom', index, 'plan')) !== 'brief')
+		return {
+			type: 'motion-video',
+			song_id: locatorValue(ctx, 'songId', index),
+			plan_id: String(ctx.getNodeParameter('motionPlanId', index, '')).trim(),
+			...formats,
+		};
+	const text = (name: string) => String(ctx.getNodeParameter(name, index, '') || '').trim();
+	// An idea already written: it keeps its own brief and part of the song.
+	const ideaPlan = text('motionAutoIdeaPlanId');
+	if (ideaPlan)
+		return {
+			type: 'motion-video',
+			song_id: locatorValue(ctx, 'songId', index),
+			...formats,
+			brief: {
+				idea: {
+					plan_id: ideaPlan,
+					index: Number(ctx.getNodeParameter('motionAutoIdeaIndex', index, 1)) || 1,
+				},
+			},
+		};
+	const direction = text('motionAutoDirection'),
+		kind = text('motionAutoKind'),
+		style = text('motionAutoStyle'),
+		artist = text('motionAutoArtistOnScreen'),
+		castJson = text('motionAutoCast');
+	let cast: unknown;
+	if (castJson) {
+		try {
+			cast = JSON.parse(castJson);
+		} catch {
+			throw new NodeOperationError(
+				ctx.getNode(),
+				'Cast must be JSON: [{"who":"her dad","look":"…"}]',
+				{ itemIndex: index },
+			);
+		}
+	}
+	const section = String(ctx.getNodeParameter('motionAutoLength', index, 'whole')) === 'section';
+	return {
+		type: 'motion-video',
+		song_id: locatorValue(ctx, 'songId', index),
+		...formats,
+		brief: {
+			...(direction ? { direction } : {}),
+			...(kind ? { kind } : {}),
+			...(style ? { style } : {}),
+			...(artist ? { artist_on_screen: artist === 'on' } : {}),
+			...(cast !== undefined ? { cast } : {}),
+		},
+		...(section
+			? {
+					trim: {
+						start_seconds: Number(ctx.getNodeParameter('motionAutoStart', index, 0) || 0),
+						end_seconds: Number(ctx.getNodeParameter('motionAutoEnd', index, 0) || 0),
+					},
+				}
+			: {}),
+	};
+}
+// Motion video ideas for the brief (Ideas: one to three, each away from the song's ideas already written), or more for an earlier
+// plan of the song with a note (Revise: its brief kept, only the fields set here sent).
+function motionIdeasRequest(ctx: IExecuteFunctions, index: number) {
+	const text = (name: string) => String(ctx.getNodeParameter(name, index, '') || '').trim();
+	const revise = ctx.getNodeParameter('motionRevise', index, {}) as {
+		planId?: string;
+		note?: string;
+	};
+	const planId = String(revise.planId || '').trim(),
+		note = String(revise.note || '').trim();
+	const direction = text('motionDirection'),
+		kind = text('motionKind'),
+		style = text('motionStyle');
+	const aspect = String(ctx.getNodeParameter('motionAspectRatio', index, '16:9'));
+	const section = String(ctx.getNodeParameter('motionLength', index, 'whole')) === 'section';
+	const wait = ctx.getNodeParameter('motionWait', index, true) !== false;
+	const count = Number(ctx.getNodeParameter('motionIdeasCount', index, 1)) || 1;
+	// Who is in it: the artist on or off screen (or the director's call), and exactly the people listed (or the director casts the story).
+	const artist = text('motionArtistOnScreen'),
+		exact = text('motionCastMode') === 'exact';
+	const cast = exact
+		? (
+				(
+					ctx.getNodeParameter('motionCast', index, {}) as {
+						person?: Array<{ who?: string; look?: string; character?: string }>;
+					}
+				).person ?? []
+			)
+				.map((p) => ({
+					who: String(p.who ?? '').trim(),
+					look: String(p.look ?? '').trim(),
+					character: String(p.character ?? '')
+						.trim()
+						.replace(/^@/, ''),
+				}))
+				.filter((p) => p.who)
+				.map((p) => ({
+					who: p.who,
+					...(p.character ? { character: p.character } : p.look ? { look: p.look } : {}),
+				}))
+		: undefined;
+	return {
+		song_id: locatorValue(ctx, 'songId', index),
+		count,
+		...(direction ? { direction } : {}),
+		...(kind ? { kind } : {}),
+		...(style ? { style } : {}),
+		...(artist ? { artist_on_screen: artist === 'on' } : {}),
+		...(cast ? { cast } : {}),
+		...(!planId || aspect !== '16:9' ? { aspect_ratio: aspect } : {}),
+		...(section
+			? {
+					trim: {
+						start_seconds: Number(ctx.getNodeParameter('motionStart', index, 0) || 0),
+						end_seconds: Number(ctx.getNodeParameter('motionEnd', index, 0) || 0),
+					},
+				}
+			: {}),
+		credits: Number(ctx.getNodeParameter('motionIdeasCredits', index, 0)),
+		...(planId ? { revise: { plan_id: planId, ...(note ? { note } : {}) } } : {}),
+		...(wait ? {} : { wait: false }),
 	};
 }
 // A plan for the brief, or a rewrite of an earlier plan of the song with a note (Revise).
@@ -773,6 +927,7 @@ function generationRequest(ctx: IExecuteFunctions, index: number) {
 	const videoType = String(ctx.getNodeParameter('videoType', index, 'lyric-video'));
 	if (videoType === 'canvas') return canvasRequest(ctx, index);
 	if (videoType === 'music-video') return musicVideoRequest(ctx, index);
+	if (videoType === 'motion-video') return motionVideoRequest(ctx, index);
 	const look = lyricLook(ctx, index);
 	const clipsPicture = String(ctx.getNodeParameter('picture', index, '') || '') === 'clips';
 	const trimStart = Number(ctx.getNodeParameter('trimStart', index, 0) || 0),
@@ -837,10 +992,33 @@ function revisionRequest(ctx: IExecuteFunctions, index: number) {
 
 // Every node operation and the API registry operations it performs (checked against @kinetune/api-spec by a test).
 export const OPERATION_IDS: Record<string, string[]> = {
-	quote: ['quotes.lyric_video', 'quotes.canvas', 'quotes.music_video'],
-	create: ['videos.create_lyric_video', 'videos.create_canvas', 'videos.create_music_video'],
+	quote: ['quotes.lyric_video', 'quotes.canvas', 'quotes.music_video', 'quotes.motion_video'],
+	create: [
+		'videos.create_lyric_video',
+		'videos.create_canvas',
+		'videos.create_music_video',
+		'videos.create_motion_video',
+	],
+	listMotionVideoDrafts: ['motion_video_plans.list'],
+	writeMotionVideoIdeas: ['motion_video_plans.create'],
+	getMotionVideoPlan: ['motion_video_plans.get'],
+	writeMotionVideoScore: ['motion_video_plans.score'],
+	writeMotionVideoBoard: ['motion_video_plans.board'],
+	setMotionVideoShotPicture: ['motion_video_plans.set_shot_picture'],
+	editMotionVideo: ['motion_video_plans.edit'],
+	castMotionVideo: ['motion_video_plans.cast'],
+	drawMotionVideo: ['motion_video_plans.draw'],
+	reviseMotionVideoShot: ['motion_video_plans.revise_shot'],
+	deleteMotionVideoIdea: ['motion_video_plans.delete_idea'],
+	listMotionVideoVersions: ['motion_video_plans.versions'],
+	deleteMotionVideoVersion: ['motion_video_plans.delete_version'],
+	getMotionVideoPreview: ['motion_video_plans.preview'],
 	get: ['videos.get'],
 	listVideos: ['videos.list'],
+	listMusicVideoIdeas: ['music_video_ideas.list'],
+	writeMusicVideoIdeas: ['music_video_ideas.create'],
+	getMusicVideoIdeas: ['music_video_ideas.get'],
+	deleteMusicVideoIdea: ['music_video_ideas.delete'],
 	planMusicVideo: ['music_video_plans.create'],
 	getMusicVideoPlan: ['music_video_plans.get'],
 	getMusicVideoPlanWrite: ['music_video_plans.write'],
@@ -1716,6 +1894,7 @@ export const MUSIC_VIDEO_MODELS = [
 		'Trying an idea in Seedance at the lowest Seedance price.',
 	],
 	['Seedance 2.5', 'seedance-2-5', 'Cinematic and moving videos with the newest Seedance.'],
+	['MAGI-2', 'magi-2', 'Story, mood and places videos in Full HD, for less.'],
 ].map(([name, value, description]) => ({ name, value, description }));
 export const MUSIC_VIDEO_QUALITIES = [
 	['480p', '480p', 'Drafts and small screens; the lowest price'],
@@ -2021,7 +2200,8 @@ const musicBriefFields: INodeProperties[] = [
 		name: 'musicLipsync',
 		type: 'options',
 		default: 'auto',
-		description: 'Whether the artist sings on camera',
+		description:
+			'Whether the artist sings on camera. A model that doesn’t lip-sync to a song (MAGI-2) always makes it with no lip-sync.',
 		options: [
 			{
 				name: 'Director Decides',
@@ -2200,6 +2380,24 @@ const musicBriefFields: INodeProperties[] = [
 			},
 		],
 	},
+	{
+		displayName: 'Idea: Ideas ID',
+		name: 'musicIdeasId',
+		type: 'string',
+		default: '',
+		placeholder: 'mvideas_…',
+		description:
+			"Optional: build it on one of the song's music video ideas (List Music Video Ideas: ideas_id). Empty: the director's own idea.",
+	},
+	{
+		displayName: 'Idea: Number',
+		name: 'musicIdeaIndex',
+		type: 'number',
+		typeOptions: { minValue: 1, maxValue: 3, numberPrecision: 0 },
+		default: 1,
+		description: 'Which of those ideas (ideas[].index)',
+		displayOptions: { hide: { musicIdeasId: [''] } },
+	},
 ];
 const musicVideoFields: INodeProperties[] = [
 	{
@@ -2209,7 +2407,7 @@ const musicVideoFields: INodeProperties[] = [
 		default: '',
 		placeholder: 'plan_…',
 		description:
-			'Make the video from this shot list (Write Music Video Shot List): its brief replaces the fields below. Leave empty and the director writes it while it is made.',
+			'Make the video from this storyboard (Write Music Video Storyboard): its brief replaces the fields below. Leave empty and the director writes it while it is made.',
 	},
 	...musicBriefFields,
 	{
@@ -2237,6 +2435,178 @@ const musicVideoFields: INodeProperties[] = [
 		description: 'How many different music videos to make (1–4), charged per video',
 	},
 ];
+// People of the song's story a motion video casts at most (video-types MOTION_VIDEO_CAST_MAX; the parity test holds them equal).
+export const MOTION_VIDEO_CAST_MAX = 3;
+// The kinds a motion video is made as (video-types MOTION_VIDEO_KINDS and their labels; the parity test holds them equal).
+export const MOTION_VIDEO_KINDS = [
+	['Mood', 'mood', 'Light, material and space as the song’s feeling; no one on screen.'],
+	[
+		'Places',
+		'places',
+		'A journey through one world that changes as the song does; no one on screen.',
+	],
+	['Surreal', 'surreal', 'Ordinary places doing impossible things.'],
+	[
+		'Fashion Editorial',
+		'fashion',
+		'The artist’s photos cut out and lit inside worlds, cut like a fashion film.',
+	],
+	['Type Film', 'type-film', 'The sung words are the set.'],
+	[
+		'Story in Pictures',
+		'story-pictures',
+		'The song’s story told in drawn moments with depth and camera.',
+	],
+	[
+		'Artist in a World',
+		'artist-world',
+		'The artist’s cut-out inside a world that reacts to the music.',
+	],
+].map(([name, value, description]) => ({ name, value, description }));
+// A motion video: the plan whose score it renders, and its formats.
+const MOTION_FORMATS = [
+	{ name: 'Wide 16:9', value: '16:9' },
+	{ name: 'Vertical 9:16', value: '9:16' },
+	{ name: 'Square 1:1', value: '1:1' },
+];
+const motionVideoFields: INodeProperties[] = [
+	{
+		displayName: 'Made From',
+		name: 'motionFrom',
+		type: 'options',
+		default: 'plan',
+		options: [
+			{
+				name: 'A Plan',
+				value: 'plan',
+				description:
+					'A drawn storyboard you made step by step (Draw Motion Video or Write Motion Video Score)',
+			},
+			{
+				name: 'Made for Me',
+				value: 'brief',
+				description:
+					'One video writes an idea for your brief, its storyboard, draws and renders it, with no stop; the quote prices each step',
+			},
+		],
+	},
+	{
+		displayName: 'Motion Video Plan ID',
+		name: 'motionPlanId',
+		type: 'string',
+		default: '',
+		required: true,
+		placeholder: 'mplan_…',
+		displayOptions: { show: { motionFrom: ['plan'] } },
+		description:
+			'A plan whose storyboard is drawn: the video renders it, over its part of the song',
+	},
+	{
+		displayName: 'Idea Plan ID',
+		name: 'motionAutoIdeaPlanId',
+		type: 'string',
+		default: '',
+		placeholder: 'mplan_…',
+		displayOptions: { show: { motionFrom: ['brief'] } },
+		description:
+			"Optional: make one of the song's ideas (List Motion Videos: ideas' plan_id) instead of writing one. It keeps the brief and the part of the song it was written for: the fields below are left out.",
+	},
+	{
+		displayName: 'Idea Number',
+		name: 'motionAutoIdeaIndex',
+		type: 'number',
+		typeOptions: { minValue: 1, maxValue: 3 },
+		default: 1,
+		displayOptions: { show: { motionFrom: ['brief'] }, hide: { motionAutoIdeaPlanId: [''] } },
+		description: "The idea's place in its plan (ideas' index)",
+	},
+	{
+		displayName: 'Direction',
+		name: 'motionAutoDirection',
+		type: 'string',
+		typeOptions: { rows: 3 },
+		default: '',
+		placeholder: 'Neon rain over an empty city; the chorus lifts us above it',
+		description:
+			'Optional, in your words: a world, a feeling, an image, colours, what must happen on a line',
+		displayOptions: { show: { motionFrom: ['brief'] } },
+	},
+	{
+		displayName: 'Kind',
+		name: 'motionAutoKind',
+		type: 'options',
+		default: '',
+		options: [{ name: "Director's Choice", value: '' }, ...MOTION_VIDEO_KINDS],
+		displayOptions: { show: { motionFrom: ['brief'] } },
+	},
+	{
+		displayName: 'Visual Style',
+		name: 'motionAutoStyle',
+		type: 'options',
+		default: '',
+		options: [{ name: "Director's Choice", value: '' }, ...MUSIC_VIDEO_STYLES],
+		displayOptions: { show: { motionFrom: ['brief'] } },
+	},
+	{
+		displayName: 'Artist On Screen',
+		name: 'motionAutoArtistOnScreen',
+		type: 'options',
+		default: '',
+		displayOptions: { show: { motionFrom: ['brief'] } },
+		description:
+			"Whether the song's artist is in it, drawn from their character sheet (they need one)",
+		options: [
+			{ name: 'Director Decides', value: '' },
+			{ name: 'On Screen', value: 'on' },
+			{ name: 'Off Screen', value: 'off' },
+		],
+	},
+	{
+		displayName: 'Cast (JSON)',
+		name: 'motionAutoCast',
+		type: 'string',
+		default: '',
+		placeholder: '[{"who":"her dad","look":"sixties, grey beard, flannel shirt"}]',
+		displayOptions: { show: { motionFrom: ['brief'] } },
+		description: `Optional: exactly who it casts besides the artist (up to ${MOTION_VIDEO_CAST_MAX}; [] for nobody else), each a who with a look or a saved character's handle. Empty: the director casts the song's story.`,
+	},
+	{
+		displayName: 'Length',
+		name: 'motionAutoLength',
+		type: 'options',
+		default: 'whole',
+		options: [
+			{ name: 'Whole Song', value: 'whole' },
+			{ name: 'A Section', value: 'section', description: '8 seconds to 10 minutes of the song' },
+		],
+		displayOptions: { show: { motionFrom: ['brief'] } },
+	},
+	{
+		displayName: 'Section Start (Seconds)',
+		name: 'motionAutoStart',
+		type: 'number',
+		typeOptions: { minValue: 0, numberPrecision: 1 },
+		default: 0,
+		displayOptions: { show: { motionFrom: ['brief'], motionAutoLength: ['section'] } },
+	},
+	{
+		displayName: 'Section End (Seconds)',
+		name: 'motionAutoEnd',
+		type: 'number',
+		typeOptions: { minValue: 0, numberPrecision: 1 },
+		default: 60,
+		displayOptions: { show: { motionFrom: ['brief'], motionAutoLength: ['section'] } },
+	},
+	{
+		displayName: 'Formats',
+		name: 'motionAspectRatios',
+		type: 'multiOptions',
+		options: MOTION_FORMATS,
+		default: [],
+		description:
+			"Each its own file. None: the plan's format (made for you: 16:9, or the idea's own; its pictures are drawn in the first).",
+	},
+];
 const shownWith =
 	(show: Record<string, Array<string | number | boolean>>) =>
 	(x: INodeProperties): INodeProperties => ({
@@ -2256,6 +2626,11 @@ const generationFields: INodeProperties[] = [
 			{ name: 'Lyric Video', value: 'lyric-video' },
 			{ name: 'Canvas (Spotify)', value: 'canvas' },
 			{ name: 'Music Video', value: 'music-video' },
+			{
+				name: 'Motion Video',
+				value: 'motion-video',
+				description: "A music video made with code, from a motion video plan's score",
+			},
 		],
 		default: 'lyric-video',
 	},
@@ -2266,6 +2641,7 @@ const generationFields: INodeProperties[] = [
 	...lyricFields.map(onlyFor('lyric-video')),
 	...canvasFields.map(onlyFor('canvas')),
 	...musicVideoFields.map(onlyFor('music-video')),
+	...motionVideoFields.map(onlyFor('motion-video')),
 ];
 
 // Every operation, grouped by resource in version 2 (n8n shows a Resource, then its operations). Version 1 keeps the flat
@@ -2319,13 +2695,40 @@ export const OPERATIONS = [
 		action: 'Update the workspace',
 	},
 	{
-		name: 'Write Music Video Shot List',
+		name: 'Write Music Video Storyboard',
 		value: 'planMusicVideo',
 		description:
-			"The director's shot list for a music video: the concept and every shot, for the credits List Music Video Drafts shows (a rewrite costs the same), in about a minute; revise it with a note, then quote and create with its Plan ID",
-		action: 'Write a music video shot list',
+			"The director's storyboard for a music video: the concept and every shot, for the credits List Music Video Drafts shows (a rewrite costs the same), in about a minute; revise it with a note, then quote and create with its Plan ID",
+		action: 'Write a music video storyboard',
 	},
 	{ name: 'Get Music Video Plan', value: 'getMusicVideoPlan', action: 'Get a music video plan' },
+	{
+		name: 'List Music Video Ideas',
+		value: 'listMusicVideoIdeas',
+		description:
+			"Every idea written for a song's music video (each its ideas_id and index, and the newest storyboard written from it) and what new ones cost (price.counts)",
+		action: 'List music video ideas',
+	},
+	{
+		name: 'Write Music Video Ideas',
+		value: 'writeMusicVideoIdeas',
+		description:
+			"One idea (or up to three) for a song's music video, each a title, logline, look and who is in it, away from the song's ideas already written, for the credits List Music Video Ideas shows (spends credits); then write the storyboard of the one picked",
+		action: 'Write music video ideas',
+	},
+	{
+		name: 'Get Music Video Ideas',
+		value: 'getMusicVideoIdeas',
+		description: 'Ideas being written (Wait off) or written',
+		action: 'Get music video ideas',
+	},
+	{
+		name: 'Delete Music Video Idea',
+		value: 'deleteMusicVideoIdea',
+		description:
+			"Removes one idea from the song's ideas for good; storyboards written from it stay, nothing is refunded",
+		action: 'Delete a music video idea',
+	},
 	{
 		name: 'Get Music Video Plan Being Written',
 		value: 'getMusicVideoPlanWrite',
@@ -2342,7 +2745,7 @@ export const OPERATIONS = [
 		name: 'Get Storyboard',
 		value: 'getMusicVideoStoryboard',
 		description:
-			'A shot list as a storyboard: every shot with its picture so far, the outfits and what drawing the rest costs',
+			'A storyboard: every shot with its picture so far, the outfits and what drawing the rest costs',
 		action: 'Get a music video storyboard',
 	},
 	{
@@ -2353,30 +2756,30 @@ export const OPERATIONS = [
 		action: 'Draw an opening frame',
 	},
 	{
-		name: 'Check Shot List Model',
+		name: 'Check Storyboard Model',
 		value: 'checkMusicVideoModel',
 		description:
-			'Whether a shot list can be kept with another model, what it needs first and what changes (nothing saved)',
-		action: 'Check another model for a shot list',
+			'Whether a storyboard can be kept with another model, what it needs first and what changes (nothing saved)',
+		action: 'Check another model for a storyboard',
 	},
 	{
-		name: 'Switch Shot List Model',
+		name: 'Switch Storyboard Model',
 		value: 'switchMusicVideoModel',
 		description:
-			'Keeps a shot list with another model: the next draft, same shots, idea, people and frames (free)',
-		action: "Switch a shot list's model",
+			'Keeps a storyboard with another model: the next draft, same shots, idea, people and frames (free)',
+		action: "Switch a storyboard's model",
 	},
 	{
-		name: 'Delete Shot List',
+		name: 'Delete Storyboard',
 		value: 'deleteMusicVideoPlan',
-		description: 'Deletes a shot list no video was made from, with every draft of it',
-		action: 'Delete a shot list',
+		description: 'Deletes a storyboard no video was made from, with every draft of it',
+		action: 'Delete a storyboard',
 	},
 	{
 		name: 'List Music Video Drafts',
 		value: 'listMusicVideoDrafts',
 		description:
-			"A song's shot lists not made into a video yet (last 30 days), to pick one up, and what writing one costs (price.credits)",
+			"A song's storyboards not made into a video yet (last 30 days), to pick one up, and what writing one costs (price.credits)",
 		action: 'List music video drafts',
 	},
 	{
@@ -2414,36 +2817,36 @@ export const OPERATIONS = [
 		action: 'Price a music video revision',
 	},
 	{
-		name: 'List Shot List Versions',
+		name: 'List Storyboard Versions',
 		value: 'listMusicVideoVersions',
-		description: 'Every version of a shot list, oldest first, with the note each was written from',
-		action: "List a shot list's versions",
+		description: 'Every version of a storyboard, oldest first, with the note each was written from',
+		action: "List a storyboard's versions",
 	},
 	{
-		name: 'Delete Shot List Version',
+		name: 'Delete Storyboard Version',
 		value: 'deleteMusicVideoVersion',
 		description: "Removes one version a video wasn't made from; its pictures stay",
-		action: 'Delete a version of a shot list',
+		action: 'Delete a version of a storyboard',
 	},
 	{
-		name: 'List Shot List Pictures',
+		name: 'List Storyboard Pictures',
 		value: 'listMusicVideoPictures',
 		description:
-			'Every picture a shot list draws (places and their angles, outfits on its people, designed props), each once drawn, with its price',
-		action: "List a shot list's pictures",
+			'Every picture a storyboard draws (places and their angles, outfits on its people, designed props), each once drawn, with its price',
+		action: "List a storyboard's pictures",
 	},
 	{
-		name: 'Draw Shot List Pictures',
+		name: 'Draw Storyboard Pictures',
 		value: 'drawMusicVideoPictures',
 		description:
-			"Draws a shot list's places, angles, outfits and props to see them before the video; each waits in the kit to be kept (spends credits once confirmed)",
-		action: "Draw a shot list's pictures",
+			"Draws a storyboard's places, angles, outfits and props to see them before the video; each waits in the kit to be kept (spends credits once confirmed)",
+		action: "Draw a storyboard's pictures",
 	},
 	{
 		name: 'Leave Out a Set Angle',
 		value: 'dropMusicVideoAngle',
 		description: "The next draft without one angle: its shots go back to the place's own picture",
-		action: 'Leave an angle out of a shot list',
+		action: 'Leave an angle out of a storyboard',
 	},
 	{
 		name: 'Change Music Video Place',
@@ -2451,6 +2854,103 @@ export const OPERATIONS = [
 		description:
 			"Another stock photo for one of a plan's places: the next draft, the same shots in that photo",
 		action: 'Change a music video place photo',
+	},
+	{
+		name: 'List Motion Video Drafts',
+		value: 'listMotionVideoDrafts',
+		description:
+			"A song's motion video plans, every idea written for it (ideas, each with its plan_id, index and draft) and what ideas cost (price.counts)",
+		action: 'List motion video drafts',
+	},
+	{
+		name: 'Write Motion Video Ideas',
+		value: 'writeMotionVideoIdeas',
+		description:
+			"One idea (or up to three) for a motion video of a song, each with a picture and its score's price, away from the song's ideas already written, for the credits List Motion Video Drafts shows (spends credits)",
+		action: 'Write motion video ideas',
+	},
+	{
+		name: 'Get Motion Video Plan',
+		value: 'getMotionVideoPlan',
+		description: "A plan's ideas, its score once written, and how far a step being written is",
+		action: 'Get a motion video plan',
+	},
+	{
+		name: 'Write Motion Video Score',
+		value: 'writeMotionVideoScore',
+		description:
+			'The score of the idea picked, for its score_credits (spends credits); then quote and create a Motion Video with the plan ID',
+		action: 'Write a motion video score',
+	},
+	{
+		name: 'Write Motion Video Storyboard',
+		value: 'writeMotionVideoBoard',
+		description:
+			'The shots of the idea picked, each with the picture it will use, nothing drawn yet, for its board_credits (spends credits); then change shots, swap pictures and Draw Motion Video',
+		action: 'Write a motion video storyboard',
+	},
+	{
+		name: 'Set Motion Video Shot Picture',
+		value: 'setMotionVideoShotPicture',
+		description:
+			'One shot of a storyboard shown with another of its pictures (by its ID in pictures), free while nothing is drawn',
+		action: 'Set a motion video shot picture',
+	},
+	{
+		name: 'Edit Motion Video',
+		value: 'editMotionVideo',
+		description:
+			'A drawn draft edited by hand (its shots, look and captions, as Get Motion Video Preview gives them), free; the first edit is a new version, follow its ID',
+		action: 'Edit a motion video',
+	},
+	{
+		name: 'Delete Motion Video Idea',
+		value: 'deleteMotionVideoIdea',
+		description:
+			"Removes one idea from the song's ideas library for good, with every storyboard and draft built from it; videos made from it stay, nothing is refunded",
+		action: 'Delete a motion video idea',
+	},
+	{
+		name: 'List Motion Video Storyboard Versions',
+		value: 'listMotionVideoVersions',
+		description:
+			'Every version of a motion video storyboard (each rewrite, shot changed and drawing), oldest first, with the note each was written from',
+		action: "List a motion video storyboard's versions",
+	},
+	{
+		name: 'Delete Motion Video Storyboard Version',
+		value: 'deleteMotionVideoVersion',
+		description:
+			"Removes one version a video wasn't made from; its pictures stay, nothing is refunded",
+		action: 'Delete a version of a motion video storyboard',
+	},
+	{
+		name: 'Cast Motion Video',
+		value: 'castMotionVideo',
+		description:
+			'The people an idea casts, proposed to be drawn as character sheets kept in the kit (free)',
+		action: 'Cast a motion video',
+	},
+	{
+		name: 'Draw Motion Video',
+		value: 'drawMotionVideo',
+		description:
+			"A storyboard drawn (the pictures its shots use, then the director's looks), for its draw_credits (spends credits); then it plays and renders",
+		action: 'Draw a motion video',
+	},
+	{
+		name: 'Change Motion Video Shot',
+		value: 'reviseMotionVideoShot',
+		description:
+			"One shot of a written score changed from a note in plain words, for the plan's revise_credits (spends credits); the change is a new draft, follow its ID",
+		action: 'Change a motion video shot',
+	},
+	{
+		name: 'Get Motion Video Preview',
+		value: 'getMotionVideoPreview',
+		description:
+			"What a player needs to play a plan's score with the song, free (signed links, a week)",
+		action: 'Get a motion video preview',
 	},
 	{
 		name: 'Get Video',
@@ -3315,9 +3815,33 @@ export const RESOURCES: { name: string; value: string; operations: string[] }[] 
 		],
 	},
 	{
-		name: 'Music Video Shot List',
+		name: 'Motion Video',
+		value: 'motionVideo',
+		operations: [
+			'listMotionVideoDrafts',
+			'writeMotionVideoIdeas',
+			'getMotionVideoPlan',
+			'writeMotionVideoBoard',
+			'setMotionVideoShotPicture',
+			'editMotionVideo',
+			'castMotionVideo',
+			'drawMotionVideo',
+			'writeMotionVideoScore',
+			'reviseMotionVideoShot',
+			'getMotionVideoPreview',
+			'deleteMotionVideoIdea',
+			'listMotionVideoVersions',
+			'deleteMotionVideoVersion',
+		],
+	},
+	{
+		name: 'Music Video Storyboard',
 		value: 'shotList',
 		operations: [
+			'listMusicVideoIdeas',
+			'writeMusicVideoIdeas',
+			'getMusicVideoIdeas',
+			'deleteMusicVideoIdea',
 			'planMusicVideo',
 			'getMusicVideoPlan',
 			'getMusicVideoPlanWrite',
@@ -3457,9 +3981,72 @@ export class Kinetune implements INodeType {
 				required: true,
 				description:
 					'An analyzed song (status ready); its artist performs the video and needs their character (Start Character)',
-				displayOptions: { show: { operation: ['planMusicVideo', 'castMusicVideo'] } },
+				displayOptions: {
+					show: { operation: ['planMusicVideo', 'castMusicVideo', 'writeMusicVideoIdeas'] },
+				},
 			}),
-			...musicBriefFields.map(shownWith({ operation: ['planMusicVideo', 'castMusicVideo'] })),
+			...musicBriefFields
+				.filter((f) => f.name !== 'musicIdeasId' && f.name !== 'musicIdeaIndex')
+				.map(
+					shownWith({ operation: ['planMusicVideo', 'castMusicVideo', 'writeMusicVideoIdeas'] }),
+				),
+			...musicBriefFields
+				.filter((f) => f.name === 'musicIdeasId' || f.name === 'musicIdeaIndex')
+				.map(shownWith({ operation: ['planMusicVideo', 'castMusicVideo'] })),
+			{
+				displayName: 'Ideas',
+				name: 'musicIdeasCount',
+				type: 'options',
+				default: 1,
+				options: [
+					{ name: 'One', value: 1 },
+					{ name: 'Two', value: 2 },
+					{ name: 'Three', value: 3 },
+				],
+				description:
+					'How many ideas to write. Each one is different from the others and from every idea already written for the song.',
+				displayOptions: { show: { operation: ['writeMusicVideoIdeas'] } },
+			},
+			{
+				displayName: 'Credits',
+				name: 'musicIdeasCredits',
+				type: 'number',
+				typeOptions: { minValue: 0, numberPrecision: 0 },
+				default: 0,
+				required: true,
+				description:
+					'The price of that many ideas (List Music Video Ideas: price.counts; price.credits for one). Another price is refused with the current one. Charged once written, nothing if it fails',
+				displayOptions: { show: { operation: ['writeMusicVideoIdeas'] } },
+			},
+			{
+				displayName: 'Wait for the Ideas',
+				name: 'musicIdeasWait',
+				type: 'boolean',
+				default: true,
+				description:
+					'Whether to wait the minute it takes. Off: the answer is the ideas being written; read them with Get Music Video Ideas until their status is ready.',
+				displayOptions: { show: { operation: ['writeMusicVideoIdeas'] } },
+			},
+			{
+				displayName: 'Ideas ID',
+				name: 'ideasId',
+				type: 'string',
+				default: '',
+				required: true,
+				placeholder: 'mvideas_…',
+				description: 'The ideas written together (ideas_id)',
+				displayOptions: { show: { operation: ['getMusicVideoIdeas', 'deleteMusicVideoIdea'] } },
+			},
+			{
+				displayName: 'Idea',
+				name: 'ideaIndex',
+				type: 'number',
+				typeOptions: { minValue: 1, maxValue: 3, numberPrecision: 0 },
+				default: 1,
+				required: true,
+				description: 'Which of them (ideas[].index)',
+				displayOptions: { show: { operation: ['deleteMusicVideoIdea'] } },
+			},
 			{
 				displayName: 'Credits',
 				name: 'musicPlanCredits',
@@ -3468,16 +4055,16 @@ export class Kinetune implements INodeType {
 				default: 0,
 				required: true,
 				description:
-					'The price of writing the shot list (List Music Video Drafts: price.credits); a rewrite costs the same. Another price is refused with the current one. Charged once it is written, nothing if it fails',
+					'The price of writing the storyboard (List Music Video Drafts: price.credits); a rewrite costs the same. Another price is refused with the current one. Charged once it is written, nothing if it fails',
 				displayOptions: { show: { operation: ['planMusicVideo'] } },
 			},
 			{
-				displayName: 'Wait for the Shot List',
+				displayName: 'Wait for the Storyboard',
 				name: 'musicWait',
 				type: 'boolean',
 				default: true,
 				description:
-					'Whether to wait the minute or more it takes. Off: the answer is the shot list being written; read it with Get Music Video Plan Being Written until its status is ready.',
+					'Whether to wait the minute or more it takes. Off: the answer is the storyboard being written; read it with Get Music Video Plan Being Written until its status is ready.',
 				displayOptions: { show: { operation: ['planMusicVideo'] } },
 			},
 			{
@@ -3508,6 +4095,430 @@ export class Kinetune implements INodeType {
 					},
 				],
 			},
+			locator('Song', 'songId', 'searchReadySongs', 'a song', {
+				required: true,
+				description: 'An analyzed song (status ready)',
+				displayOptions: { show: { operation: ['writeMotionVideoIdeas'] } },
+			}),
+			{
+				displayName: 'Direction',
+				name: 'motionDirection',
+				type: 'string',
+				typeOptions: { rows: 3 },
+				default: '',
+				placeholder: 'Neon rain over an empty city; the chorus lifts us above it',
+				description:
+					'Optional, in your words: a world, a feeling, an image, colours, what must happen on a line',
+				displayOptions: { show: { operation: ['writeMotionVideoIdeas'] } },
+			},
+			{
+				displayName: 'Kind',
+				name: 'motionKind',
+				type: 'options',
+				default: '',
+				options: [
+					{
+						name: "Director's Choice",
+						value: '',
+						description: 'The director picks one for each idea',
+					},
+					...MOTION_VIDEO_KINDS,
+				],
+				displayOptions: { show: { operation: ['writeMotionVideoIdeas'] } },
+			},
+			{
+				displayName: 'Visual Style',
+				name: 'motionStyle',
+				type: 'options',
+				default: '',
+				options: [
+					{
+						name: "Director's Choice",
+						value: '',
+						description: 'The director picks one for each idea',
+					},
+					...MUSIC_VIDEO_STYLES,
+				],
+				displayOptions: { show: { operation: ['writeMotionVideoIdeas'] } },
+			},
+			{
+				displayName: 'Artist On Screen',
+				name: 'motionArtistOnScreen',
+				type: 'options',
+				default: '',
+				displayOptions: { show: { operation: ['writeMotionVideoIdeas'] } },
+				description:
+					"Whether the song's artist is in every idea, drawn from their character sheet (they need one), or in none",
+				options: [
+					{ name: 'Director Decides', value: '', description: 'Idea by idea' },
+					{ name: 'On Screen', value: 'on', description: 'In every idea' },
+					{
+						name: 'Off Screen',
+						value: 'off',
+						description: 'In none: the people below as drawn figures, or nobody',
+					},
+				],
+			},
+			{
+				displayName: 'Cast',
+				name: 'motionCastMode',
+				type: 'options',
+				default: '',
+				displayOptions: { show: { operation: ['writeMotionVideoIdeas'] } },
+				description:
+					"Who the ideas cast besides the artist. List Motion Video Drafts: story_people suggests who the song's story names.",
+				options: [
+					{
+						name: 'Director Casts the Story',
+						value: '',
+						description: "The director casts the people of the song's story",
+					},
+					{
+						name: 'Exactly These People',
+						value: 'exact',
+						description: 'All three ideas cast exactly the people below (none: nobody else)',
+					},
+				],
+			},
+			{
+				displayName: 'People',
+				name: 'motionCast',
+				type: 'fixedCollection',
+				typeOptions: { multipleValues: true, maxValue: MOTION_VIDEO_CAST_MAX },
+				default: {},
+				placeholder: 'Add a person',
+				displayOptions: {
+					show: { operation: ['writeMotionVideoIdeas'], motionCastMode: ['exact'] },
+				},
+				description: `Up to ${MOTION_VIDEO_CAST_MAX} people of the song's story, each described by a look or played by one of your saved characters`,
+				options: [
+					{
+						name: 'person',
+						displayName: 'Person',
+						values: [
+							{
+								displayName: 'Who',
+								name: 'who',
+								type: 'string',
+								default: '',
+								placeholder: 'her dad',
+								description: "Who they are in the song's story",
+							},
+							{
+								displayName: 'Look',
+								name: 'look',
+								type: 'string',
+								default: '',
+								placeholder: 'Sixties, grey beard, flannel shirt, work boots',
+								description:
+									'Optional, 10–240 characters: age, skin, hair, build, what they wear. Empty: the director writes it.',
+							},
+							{
+								displayName: 'Character Handle',
+								name: 'character',
+								type: 'string',
+								default: '',
+								placeholder: 'mia-torres',
+								description:
+									'Optional: one of your saved characters (List Characters) plays them, drawn from their sheet instead of a look',
+							},
+						],
+					},
+				],
+			},
+			{
+				displayName: 'Format',
+				name: 'motionAspectRatio',
+				type: 'options',
+				options: MOTION_FORMATS,
+				default: '16:9',
+				description:
+					"The format its pictures are drawn in, and the video's unless others are chosen",
+				displayOptions: { show: { operation: ['writeMotionVideoIdeas'] } },
+			},
+			{
+				displayName: 'Length',
+				name: 'motionLength',
+				type: 'options',
+				default: 'whole',
+				options: [
+					{ name: 'Whole Song', value: 'whole' },
+					{
+						name: 'A Section',
+						value: 'section',
+						description: '8 seconds to 10 minutes of the song',
+					},
+				],
+				displayOptions: { show: { operation: ['writeMotionVideoIdeas'] } },
+			},
+			{
+				displayName: 'Section Start (Seconds)',
+				name: 'motionStart',
+				type: 'number',
+				typeOptions: { minValue: 0, numberPrecision: 1 },
+				default: 0,
+				displayOptions: {
+					show: { operation: ['writeMotionVideoIdeas'], motionLength: ['section'] },
+				},
+			},
+			{
+				displayName: 'Section End (Seconds)',
+				name: 'motionEnd',
+				type: 'number',
+				typeOptions: { minValue: 0, numberPrecision: 1 },
+				default: 60,
+				displayOptions: {
+					show: { operation: ['writeMotionVideoIdeas'], motionLength: ['section'] },
+				},
+			},
+			{
+				displayName: 'Ideas',
+				name: 'motionIdeasCount',
+				type: 'options',
+				default: 1,
+				options: [
+					{ name: 'One', value: 1 },
+					{ name: 'Two', value: 2 },
+					{ name: 'Three', value: 3 },
+				],
+				description:
+					'How many ideas to write. Each one is different from the others and from every idea already written for the song.',
+				displayOptions: { show: { operation: ['writeMotionVideoIdeas'] } },
+			},
+			{
+				displayName: 'Credits',
+				name: 'motionIdeasCredits',
+				type: 'number',
+				typeOptions: { minValue: 0, numberPrecision: 0 },
+				default: 0,
+				required: true,
+				description:
+					'The price of that many ideas (List Motion Video Drafts: price.counts; price.credits for one). Another price is refused with the current one. The most it can cost: charged what its AI calls really cost, nothing if it fails',
+				displayOptions: { show: { operation: ['writeMotionVideoIdeas'] } },
+			},
+			{
+				displayName: 'Revise',
+				name: 'motionRevise',
+				type: 'collection',
+				placeholder: 'Add Revision',
+				default: {},
+				displayOptions: { show: { operation: ['writeMotionVideoIdeas'] } },
+				description:
+					"More ideas following an earlier plan of this song, with what to change. It keeps that plan's brief: only the fields set here change it.",
+				options: [
+					{
+						displayName: 'Plan ID',
+						name: 'planId',
+						type: 'string',
+						default: '',
+						placeholder: 'mplan_…',
+						description: 'The plan to write more ideas for',
+					},
+					{
+						displayName: 'Note',
+						name: 'note',
+						type: 'string',
+						typeOptions: { rows: 3 },
+						default: '',
+						description: 'What to change, up to 1000 characters',
+					},
+				],
+			},
+			{
+				displayName: 'Motion Video Plan ID',
+				name: 'motionPlanId',
+				type: 'string',
+				default: '',
+				required: true,
+				placeholder: 'mplan_…',
+				displayOptions: {
+					show: {
+						operation: [
+							'castMotionVideo',
+							'getMotionVideoPlan',
+							'writeMotionVideoScore',
+							'writeMotionVideoBoard',
+							'setMotionVideoShotPicture',
+							'editMotionVideo',
+							'drawMotionVideo',
+							'reviseMotionVideoShot',
+							'getMotionVideoPreview',
+							'deleteMotionVideoIdea',
+							'listMotionVideoVersions',
+							'deleteMotionVideoVersion',
+						],
+					},
+				},
+			},
+			{
+				displayName: 'Motion Video Version ID',
+				name: 'motionVersionId',
+				type: 'string',
+				default: '',
+				required: true,
+				placeholder: 'mplan_…',
+				description:
+					'The version to delete (versions[].ID, from List Motion Video Storyboard Versions)',
+				displayOptions: { show: { operation: ['deleteMotionVideoVersion'] } },
+			},
+			{
+				displayName: 'Shot',
+				name: 'motionShot',
+				type: 'number',
+				typeOptions: { minValue: 1, numberPrecision: 0 },
+				default: 1,
+				required: true,
+				description: 'Which shot of its score (score.shots[].index)',
+				displayOptions: {
+					show: { operation: ['reviseMotionVideoShot', 'setMotionVideoShotPicture'] },
+				},
+			},
+			{
+				displayName: 'Picture',
+				name: 'motionShotPicture',
+				type: 'string',
+				default: '',
+				required: true,
+				placeholder: 'p2',
+				description:
+					"One of the plan's pictures, by its ID in pictures: p1… the idea's, k1… the artist's kit pictures",
+				displayOptions: { show: { operation: ['setMotionVideoShotPicture'] } },
+			},
+			{
+				displayName: 'Edit (JSON)',
+				name: 'motionEdit',
+				type: 'json',
+				default: '{\n  "shots": [],\n  "look": {},\n  "lyrics": null\n}',
+				required: true,
+				description:
+					'The whole edit: shots, look and lyrics, as score holds them in Get Motion Video Preview, with what changed. Lyrics null or left out: no captions.',
+				displayOptions: { show: { operation: ['editMotionVideo'] } },
+			},
+			{
+				displayName: 'Edited From',
+				name: 'motionEditAt',
+				type: 'string',
+				default: '',
+				placeholder: '2026-12-02T15:04:05.000Z',
+				description:
+					"Optional: the plan's updated_at the edit was made from (Get Motion Video Plan). When the draft changed since, nothing is saved.",
+				displayOptions: { show: { operation: ['editMotionVideo'] } },
+			},
+			{
+				displayName: 'New Picture',
+				name: 'motionShotNewPicture',
+				type: 'boolean',
+				default: false,
+				description:
+					'Whether the note describes a new picture for that shot (only on a storyboard not drawn yet; drawn with the others)',
+				displayOptions: { show: { operation: ['reviseMotionVideoShot'] } },
+			},
+			{
+				displayName: 'Note',
+				name: 'motionShotNote',
+				type: 'string',
+				typeOptions: { rows: 2 },
+				default: '',
+				required: true,
+				placeholder: 'Slower, and let the city lights blur as the chorus opens',
+				description:
+					"What should change in that shot, in your words, up to 300 characters. When the director can't change it and keep it on the music, nothing is charged: say it another way.",
+				displayOptions: { show: { operation: ['reviseMotionVideoShot'] } },
+			},
+			{
+				displayName: 'Credits',
+				name: 'motionShotCredits',
+				type: 'number',
+				typeOptions: { minValue: 0, numberPrecision: 0 },
+				default: 0,
+				required: true,
+				description:
+					'The price of a change (Get Motion Video Plan: revise_credits). Another price is refused with the current one. The most it can cost: charged what its AI calls really cost, nothing if it fails',
+				displayOptions: { show: { operation: ['reviseMotionVideoShot'] } },
+			},
+			{
+				displayName: 'Idea',
+				name: 'motionIdea',
+				type: 'number',
+				typeOptions: { minValue: 1, maxValue: 3, numberPrecision: 0 },
+				default: 1,
+				required: true,
+				description:
+					"Which of the plan's ideas (ideas[].index; from List Motion Video Drafts, an idea's index with its plan_id as the plan)",
+				displayOptions: {
+					show: {
+						operation: [
+							'castMotionVideo',
+							'writeMotionVideoScore',
+							'writeMotionVideoBoard',
+							'deleteMotionVideoIdea',
+						],
+					},
+				},
+			},
+			{
+				displayName: 'Credits',
+				name: 'motionScoreCredits',
+				type: 'number',
+				typeOptions: { minValue: 0, numberPrecision: 0 },
+				default: 0,
+				required: true,
+				description:
+					"That idea's price (Get Motion Video Plan: ideas[].score_credits). Another price is refused with the current one. The most it can cost: charged what its AI calls really cost, nothing if it fails",
+				displayOptions: { show: { operation: ['writeMotionVideoScore'] } },
+			},
+			{
+				displayName: 'Credits',
+				name: 'motionBoardCredits',
+				type: 'number',
+				typeOptions: { minValue: 0, numberPrecision: 0 },
+				default: 0,
+				required: true,
+				description:
+					"That idea's storyboard price (Get Motion Video Plan: ideas[].board_credits). Another price is refused with the current one. The most it can cost: charged what its AI calls really cost, nothing if it fails",
+				displayOptions: { show: { operation: ['writeMotionVideoBoard'] } },
+			},
+			{
+				displayName: 'Change',
+				name: 'motionBoardNote',
+				type: 'string',
+				typeOptions: { rows: 2 },
+				default: '',
+				placeholder: 'More variety in the chorus',
+				description:
+					'Optional: write the whole storyboard again with this change, in your words, on a new draft (use its ID)',
+				displayOptions: { show: { operation: ['writeMotionVideoBoard'] } },
+			},
+			{
+				displayName: 'Credits',
+				name: 'motionDrawCredits',
+				type: 'number',
+				typeOptions: { minValue: 0, numberPrecision: 0 },
+				default: 0,
+				required: true,
+				description:
+					"The plan's draw price (Get Motion Video Plan: draw_credits). Another price is refused with the current one. The most it can cost: charged what its AI calls really cost, nothing if it fails",
+				displayOptions: { show: { operation: ['drawMotionVideo'] } },
+			},
+			{
+				displayName: 'Wait Until Written',
+				name: 'motionWait',
+				type: 'boolean',
+				default: true,
+				description:
+					'Whether to wait the minutes it takes. Off: the answer is the plan being written; read it with Get Motion Video Plan until its status is ready.',
+				displayOptions: {
+					show: {
+						operation: [
+							'writeMotionVideoIdeas',
+							'writeMotionVideoScore',
+							'writeMotionVideoBoard',
+							'drawMotionVideo',
+							'reviseMotionVideoShot',
+						],
+					},
+				},
+			},
 			{
 				displayName: 'Write ID',
 				name: 'writeId',
@@ -3515,7 +4526,7 @@ export class Kinetune implements INodeType {
 				default: '',
 				required: true,
 				placeholder: 'write_…',
-				description: 'The shot list being written, from Plan Music Video with Wait off',
+				description: 'The storyboard being written, from Plan Music Video with Wait off',
 				displayOptions: { show: { operation: ['getMusicVideoPlanWrite'] } },
 			},
 			{
@@ -3562,7 +4573,7 @@ export class Kinetune implements INodeType {
 				options: MUSIC_VIDEO_MODELS,
 				default: 'seedance-2-5',
 				required: true,
-				description: 'The model to keep the shot list with',
+				description: 'The model to keep the storyboard with',
 				displayOptions: { show: { operation: ['checkMusicVideoModel', 'switchMusicVideoModel'] } },
 			},
 			{
@@ -3582,7 +4593,7 @@ export class Kinetune implements INodeType {
 				default: '',
 				placeholder: 'place:3, outfit:1, prop:2',
 				description:
-					'The pictures to draw (pictures[].key from List Shot List Pictures), comma-separated; empty: every one not drawn yet',
+					'The pictures to draw (pictures[].key from List Storyboard Pictures), comma-separated; empty: every one not drawn yet',
 				displayOptions: { show: { operation: ['drawMusicVideoPictures'] } },
 			},
 			{
@@ -3717,9 +4728,10 @@ export class Kinetune implements INodeType {
 				name: 'draftType',
 				type: 'options',
 				options: [
+					{ name: 'Canvas', value: 'canvas' },
 					{ name: 'Every Kind', value: '' },
 					{ name: 'Lyric Video', value: 'lyric-video' },
-					{ name: 'Canvas', value: 'canvas' },
+					{ name: 'Motion Video', value: 'motion-video' },
 					{ name: 'Music Video', value: 'music-video' },
 				],
 				default: '',
@@ -3866,8 +4878,9 @@ export class Kinetune implements INodeType {
 				type: 'options',
 				options: [
 					{ name: 'Any', value: '' },
-					{ name: 'Lyric Video', value: 'lyric-video' },
 					{ name: 'Canvas (Spotify)', value: 'canvas' },
+					{ name: 'Lyric Video', value: 'lyric-video' },
+					{ name: 'Motion Video', value: 'motion-video' },
 					{ name: 'Music Video', value: 'music-video' },
 				],
 				default: '',
@@ -5497,7 +6510,7 @@ export class Kinetune implements INodeType {
 				type: 'boolean',
 				default: false,
 				description:
-					"Whether to keep a pending piece in the kit: a place's new angle, or a picture drawn for a shot list (to leave it out, delete it)",
+					"Whether to keep a pending piece in the kit: a place's new angle, or a picture drawn for a storyboard (to leave it out, delete it)",
 				displayOptions: { show: { operation: ['updateKitPiece'] } },
 			},
 			{
@@ -5654,6 +6667,8 @@ export class Kinetune implements INodeType {
 				displayOptions: {
 					show: {
 						operation: [
+							'listMotionVideoDrafts',
+							'listMusicVideoIdeas',
 							'songAnalysis',
 							'getSong',
 							'renameSong',
@@ -6301,6 +7316,27 @@ export class Kinetune implements INodeType {
 						'/api/v1/music-video-plans',
 						musicVideoPlanRequest(this, i),
 					);
+				else if (operation === 'listMusicVideoIdeas')
+					result = await api.call(
+						this,
+						'GET',
+						'/api/v1/music-video-ideas?song_id=' + id('analysisSongId', i),
+					);
+				else if (operation === 'writeMusicVideoIdeas')
+					result = await api.call(
+						this,
+						'POST',
+						'/api/v1/music-video-ideas',
+						musicVideoIdeasRequest(this, i),
+					);
+				else if (operation === 'getMusicVideoIdeas')
+					result = await api.call(this, 'GET', '/api/v1/music-video-ideas/' + id('ideasId', i));
+				else if (operation === 'deleteMusicVideoIdea')
+					result = await api.call(
+						this,
+						'DELETE',
+						`/api/v1/music-video-ideas/${id('ideasId', i)}/${Number(this.getNodeParameter('ideaIndex', i, 1))}`,
+					);
 				else if (operation === 'getMusicVideoPlan')
 					result = await api.call(this, 'GET', '/api/v1/music-video-plans/' + id('planId', i));
 				else if (operation === 'getMusicVideoPlanWrite')
@@ -6465,6 +7501,148 @@ export class Kinetune implements INodeType {
 						this,
 						'DELETE',
 						'/api/v1/music-video-looks/' + id('musicVideoLookId', i),
+					);
+				else if (operation === 'listMotionVideoDrafts')
+					result = await api.call(
+						this,
+						'GET',
+						'/api/v1/motion-video-plans?song_id=' + id('analysisSongId', i),
+					);
+				else if (operation === 'writeMotionVideoIdeas')
+					result = await api.call(
+						this,
+						'POST',
+						'/api/v1/motion-video-plans',
+						motionIdeasRequest(this, i),
+					);
+				else if (operation === 'getMotionVideoPlan')
+					result = await api.call(
+						this,
+						'GET',
+						'/api/v1/motion-video-plans/' + id('motionPlanId', i),
+					);
+				else if (operation === 'writeMotionVideoScore')
+					result = await api.call(
+						this,
+						'POST',
+						`/api/v1/motion-video-plans/${id('motionPlanId', i)}/score`,
+						{
+							idea: Number(this.getNodeParameter('motionIdea', i, 1)),
+							credits: Number(this.getNodeParameter('motionScoreCredits', i, 0)),
+							...(this.getNodeParameter('motionWait', i, true) === false ? { wait: false } : {}),
+						},
+					);
+				else if (operation === 'reviseMotionVideoShot')
+					result = await api.call(
+						this,
+						'POST',
+						`/api/v1/motion-video-plans/${id('motionPlanId', i)}/shots/${Number(this.getNodeParameter('motionShot', i, 1))}/revise`,
+						{
+							note: String(this.getNodeParameter('motionShotNote', i, '')).trim(),
+							credits: Number(this.getNodeParameter('motionShotCredits', i, 0)),
+							...(this.getNodeParameter('motionWait', i, true) === false ? { wait: false } : {}),
+							...(this.getNodeParameter('motionShotNewPicture', i, false) === true
+								? { new_picture: true }
+								: {}),
+						},
+					);
+				else if (operation === 'writeMotionVideoBoard') {
+					const note = String(this.getNodeParameter('motionBoardNote', i, '')).trim();
+					result = await api.call(
+						this,
+						'POST',
+						`/api/v1/motion-video-plans/${id('motionPlanId', i)}/board`,
+						{
+							idea: Number(this.getNodeParameter('motionIdea', i, 1)),
+							credits: Number(this.getNodeParameter('motionBoardCredits', i, 0)),
+							...(note ? { note } : {}),
+							...(this.getNodeParameter('motionWait', i, true) === false ? { wait: false } : {}),
+						},
+					);
+				} else if (operation === 'setMotionVideoShotPicture')
+					result = await api.call(
+						this,
+						'PATCH',
+						`/api/v1/motion-video-plans/${id('motionPlanId', i)}/shots/${Number(this.getNodeParameter('motionShot', i, 1))}`,
+						{ picture: String(this.getNodeParameter('motionShotPicture', i, '')).trim() },
+					);
+				else if (operation === 'editMotionVideo') {
+					const raw = this.getNodeParameter('motionEdit', i, '{}'),
+						at = String(this.getNodeParameter('motionEditAt', i, '')).trim();
+					let edit: unknown;
+					try {
+						edit = typeof raw === 'string' ? JSON.parse(raw) : raw;
+					} catch {
+						throw new NodeOperationError(
+							this.getNode(),
+							'Edit must be JSON: shots, look and lyrics',
+							{ itemIndex: i },
+						);
+					}
+					if (!edit || typeof edit !== 'object' || Array.isArray(edit))
+						throw new NodeOperationError(
+							this.getNode(),
+							'Edit must be a JSON object: shots, look and lyrics',
+							{ itemIndex: i },
+						);
+					// A whole score from the preview can be given: only what an edit takes is sent.
+					const { shots, look, lyrics } = edit as {
+						shots?: unknown;
+						look?: unknown;
+						lyrics?: unknown;
+					};
+					if (!Array.isArray(shots) || !shots.length || !look)
+						throw new NodeOperationError(
+							this.getNode(),
+							'Edit needs its shots and look (Get Motion Video Preview: score)',
+							{ itemIndex: i },
+						);
+					result = await api.call(
+						this,
+						'PUT',
+						`/api/v1/motion-video-plans/${id('motionPlanId', i)}/edit`,
+						{ shots, look, lyrics: lyrics ?? null, ...(at ? { at } : {}) },
+					);
+				} else if (operation === 'castMotionVideo')
+					result = await api.call(
+						this,
+						'POST',
+						`/api/v1/motion-video-plans/${id('motionPlanId', i)}/casting`,
+						{ idea: Number(this.getNodeParameter('motionIdea', i, 1)) },
+					);
+				else if (operation === 'drawMotionVideo')
+					result = await api.call(
+						this,
+						'POST',
+						`/api/v1/motion-video-plans/${id('motionPlanId', i)}/draw`,
+						{
+							credits: Number(this.getNodeParameter('motionDrawCredits', i, 0)),
+							...(this.getNodeParameter('motionWait', i, true) === false ? { wait: false } : {}),
+						},
+					);
+				else if (operation === 'deleteMotionVideoIdea')
+					result = await api.call(
+						this,
+						'DELETE',
+						`/api/v1/motion-video-plans/${id('motionPlanId', i)}/ideas/${Number(this.getNodeParameter('motionIdea', i, 1))}`,
+					);
+				else if (operation === 'listMotionVideoVersions')
+					result = await api.call(
+						this,
+						'GET',
+						`/api/v1/motion-video-plans/${id('motionPlanId', i)}/versions`,
+					);
+				else if (operation === 'deleteMotionVideoVersion')
+					result = await api.call(
+						this,
+						'DELETE',
+						`/api/v1/motion-video-plans/${id('motionPlanId', i)}/versions/${id('motionVersionId', i)}`,
+					);
+				else if (operation === 'getMotionVideoPreview')
+					result = await api.call(
+						this,
+						'GET',
+						`/api/v1/motion-video-plans/${id('motionPlanId', i)}/preview`,
 					);
 				else if (operation === 'listMusicVideoDrafts')
 					result = await api.call(
