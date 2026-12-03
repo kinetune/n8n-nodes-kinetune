@@ -342,6 +342,10 @@ MIT
 
 ## Changelog
 
+### 6.11.1
+
+Clearer descriptions and options; no change to what operations do.
+
 ### 6.11.0
 
 - **Edit Motion Video**: a drawn motion video's shots, look and captions edited by hand, free.
