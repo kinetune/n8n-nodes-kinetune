@@ -1161,6 +1161,7 @@ export const OPERATION_IDS: Record<string, string[]> = {
 	updateKitPiece: ['kit.update'],
 	deleteKitPiece: ['kit.delete'],
 	drawPlaceAngles: ['kit.angles'],
+	describeKitPiece: ['kit.describe'],
 	castMusicVideo: ['music_video_castings.create'],
 	getCasting: ['music_video_castings.get'],
 	drawCast: ['music_video_castings.draw'],
@@ -2978,7 +2979,8 @@ export const OPERATIONS = [
 	{
 		name: 'Delete Video Drafts',
 		value: 'deleteVideoDrafts',
-		description: "One draft, or every draft (only a song's or a kind's); videos already made stay",
+		description:
+			"One draft, or every draft (only a song's or a kind's); a music or motion video draft takes its song's ideas and storyboard versions with it; videos already made stay",
 		action: 'Delete video drafts',
 	},
 	{
@@ -3614,6 +3616,13 @@ export const OPERATIONS = [
 		description: 'An outfit, place or prop from an image, a link or a stock photo, cropped',
 		action: 'Add a kit piece',
 	},
+	{
+		name: 'Describe Kit Piece',
+		value: 'describeKitPiece',
+		description:
+			'An outfit, place or prop drawn from your words, waiting in the kit to be kept (spends credits once confirmed)',
+		action: 'Describe a kit piece',
+	},
 	{ name: 'Get Kit Piece', value: 'getKitPiece', action: 'Get a kit piece' },
 	{
 		name: 'Change Kit Piece',
@@ -3790,6 +3799,7 @@ export const RESOURCES: { name: string; value: string; operations: string[] }[] 
 		operations: [
 			'listKit',
 			'addKitPiece',
+			'describeKitPiece',
 			'getKitPiece',
 			'updateKitPiece',
 			'deleteKitPiece',
@@ -6381,7 +6391,7 @@ export class Kinetune implements INodeType {
 					},
 				],
 				default: 'prop',
-				displayOptions: { show: { operation: ['addKitPiece'] } },
+				displayOptions: { show: { operation: ['addKitPiece', 'describeKitPiece'] } },
 			},
 			locator('Artist', 'kitArtistId', 'searchArtists', 'an artist', {
 				required: true,
@@ -6393,6 +6403,11 @@ export class Kinetune implements INodeType {
 					"The artist whose kit it goes in (empty: the workspace's only artist, else its first, shared)",
 				displayOptions: { show: { operation: ['addKitPiece'], kitKind: ['place', 'prop'] } },
 			}),
+			locator('Kit Of', 'kitArtistId', 'searchArtists', 'an artist', {
+				required: true,
+				description: 'The artist whose kit it goes in (an outfit is theirs)',
+				displayOptions: { show: { operation: ['describeKitPiece'] } },
+			}),
 			{
 				displayName: 'Name',
 				name: 'kitName',
@@ -6400,7 +6415,19 @@ export class Kinetune implements INodeType {
 				default: '',
 				required: true,
 				placeholder: 'Chrome mic',
-				displayOptions: { show: { operation: ['addKitPiece'] } },
+				displayOptions: { show: { operation: ['addKitPiece', 'describeKitPiece'] } },
+			},
+			{
+				displayName: 'What It Looks Like',
+				name: 'kitDescribeText',
+				type: 'string',
+				typeOptions: { rows: 3 },
+				default: '',
+				required: true,
+				placeholder: 'A neon-lit diner at night, red vinyl booths, rain on the windows',
+				description:
+					'Plain words, 10–300 characters: a place is drawn empty, an outfit laid out with nobody wearing it, a prop alone. Kept as its description.',
+				displayOptions: { show: { operation: ['describeKitPiece'] } },
 			},
 			{
 				displayName: 'Image From',
@@ -6492,7 +6519,7 @@ export class Kinetune implements INodeType {
 				type: 'boolean',
 				default: false,
 				description: 'Whether to draw them now (spends credits); off, only the price is returned',
-				displayOptions: { show: { operation: ['drawPlaceAngles'] } },
+				displayOptions: { show: { operation: ['drawPlaceAngles', 'describeKitPiece'] } },
 			},
 			{
 				displayName: 'Credits',
@@ -6502,7 +6529,9 @@ export class Kinetune implements INodeType {
 				default: 0,
 				description:
 					"The price shown (credits); another price is refused with the current one. 0: don't check it.",
-				displayOptions: { show: { operation: ['drawPlaceAngles'], kitAnglesConfirm: [true] } },
+				displayOptions: {
+					show: { operation: ['drawPlaceAngles', 'describeKitPiece'], kitAnglesConfirm: [true] },
+				},
 			},
 			{
 				displayName: 'Keep (A Pending Piece)',
@@ -9018,6 +9047,17 @@ export class Kinetune implements INodeType {
 					const credits = confirm ? Number(this.getNodeParameter('kitAnglesCredits', i, 0)) : 0;
 					result = await api.call(this, 'POST', `/api/v1/kit/${id('kitId', i)}/angles`, {
 						angles,
+						...(confirm ? { confirm: true } : {}),
+						...(credits > 0 ? { credits } : {}),
+					});
+				} else if (operation === 'describeKitPiece') {
+					const confirm = Boolean(this.getNodeParameter('kitAnglesConfirm', i, false)),
+						credits = confirm ? Number(this.getNodeParameter('kitAnglesCredits', i, 0)) : 0;
+					result = await api.call(this, 'POST', '/api/v1/kit/describe', {
+						owner_artist_id: locatorValue(this, 'kitArtistId', i),
+						kind: String(this.getNodeParameter('kitKind', i, 'prop')),
+						name: String(this.getNodeParameter('kitName', i, '')).trim(),
+						description: String(this.getNodeParameter('kitDescribeText', i, '')).trim(),
 						...(confirm ? { confirm: true } : {}),
 						...(credits > 0 ? { credits } : {}),
 					});
