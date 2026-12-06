@@ -176,7 +176,7 @@ Artist and song fields are searchable pickers: **From List** searches as you typ
 
 <br>
 
-- **Music video plans:** plan a music video and get a plan; list a plan's opening frames (its storyboard pictures, drawn with it, one for every shot a viewer sees, and those drawn by hand, each with its `source`, its `cut` (null for a clip's first shot) and whether the model is `sent` it) and draw one for a shot (the picture it opens on, paid per picture at the price shown, sent to every model; with MiniMax H3 the frames still missing are drawn with the video, in its quote).
+- **Music video plans:** plan a music video and get a plan, with the places, outfits and props its shots are made from drawn and checked (every model makes each shot from them; no opening frames are drawn any more). **List Opening Frames (Deprecated)** lists frames drawn earlier, which no model is sent, until 2027-06-04.
 - **Videos:** quote, create, get, list (by song, artist, type or a search over song, artist and music video concept; a page at a time: pass the result's `next_cursor` as **Cursor** for the next page, `counts` says how many match), cancel, retry, delete (lyric videos, Canvases and music videos).
 - **Sharing:** make a delivered video public in the Community (a music video's concept reusable by anyone; tick **I Have the Right to Show the People in It Publicly** for a music video and **Kinetune May Post It on Its Socials** only when the person said so) or private again.
 - **Waiting:** while a video waits, get and list return `queue`: why (`plan_limit`, with its place in line, or `render_capacity`, with about how long; `generator_capacity` for a music video waiting for a free generator).
@@ -261,11 +261,11 @@ The price follows the length, and it takes about 5 minutes per minute of song. A
 <br>
 
 - Ideas first, if you want options: **List Music Video Ideas** gives every idea written for the song and what new ones cost (`price.counts`); **Write Music Video Ideas** writes one (**Ideas**: up to three) for the same fields and that **Credits**, each a title, logline, look and who is in it, away from the song's ideas already written (**Get Music Video Ideas** reads them with **Wait for the Ideas** off; **Delete Music Video Idea** removes one). Put the one picked in **Idea: Ideas ID** and **Idea: Number**, and the storyboard is written from it.
-- **Write Music Video Storyboard** takes the same fields and the **Credits** it costs (**List Music Video Drafts**: `price.credits` for the same model, kind and part of the song, set in **Price For**: the direction plus one picture a shot, every shot a viewer sees, the cuts inside clips too; a rewrite costs the same, charged once written, only the pictures drawn, nothing if it fails). It returns, in a minute or two, the director's concept and its shots (cut between the song's lines) with their lyrics, how each comes in (a cut, or carrying on in a continuous take), how it is framed (`camera`: size, angle and move) and a picture of its opening moment, checked.
+- **Write Music Video Storyboard** takes the same fields and the **Credits** it costs (**List Music Video Drafts**: `price.credits` for the same model, kind and part of the song, set in **Price For**: the direction plus the most its pieces cost, at most `price.pieces.pictures` places, set angles and designed props and `price.pieces.sheets` people dressed in their outfits, each with its picture check; a rewrite costs the same, charged once written, only the pieces drawn (one drawn for an earlier draft costs nothing), nothing if it fails). It returns, in a minute or two, the director's concept and its shots (cut between the song's lines) with their lyrics, how each comes in (a cut, or carrying on in a continuous take), how it is framed (`camera`: size, angle and move), and the pieces its shots use, drawn and checked: each place empty and its set angles, each person dressed in their outfit, each designed prop alone. **Get Storyboard** shows each shot with the keys of its pieces (`pieces`).
 - **Shots Meet** is Edited (the shots meet with a cut) or Continuous Takes.
 - Under **Revise**, give a plan id and a note to rewrite it (the next draft).
-- When it's right, quote and create with its **Plan ID**: the video is made from exactly that plan, with no creative direction line in its quote (the storyboard was paid for).
-- **Plan Music Video** waits the minute or two the director takes; with **Wait for the Storyboard** off it answers at once with the storyboard being written, and **Get Music Video Plan Being Written** reads it, its shots as they are written, then its pictures (`phase` `drawing`, `pictures` done of total), until its `status` is `ready` (`plan_id`).
+- When it's right, quote and create with its **Plan ID**: the video is made from exactly that plan, with no creative direction line and no lines for the pieces already drawn in its quote (the storyboard paid for them).
+- **Plan Music Video** waits the minute or two the director takes; with **Wait for the Storyboard** off it answers at once with the storyboard being written, and **Get Music Video Plan Being Written** reads it, its shots as they are written, then its pieces (`phase` `drawing`, `pictures` done of total), until its `status` is `ready` (`plan_id`).
 - **Test the Chorus First** makes only the plan's chorus shots (about 20 seconds) at 480p for a fraction of the price, to check the face, the look and the lip-sync; the quote's `test` says which shots and seconds. Then order the whole video with the same Plan ID.
 - **Outfit From the Kit** dresses the artist in a kit outfit in every shot; leave it empty and the director dresses them.
 - **Only What's in My Kit** keeps the video to what the kit's pictures show (no other place, prop, person or lighting change): on by default once the direction names a kit piece by @handle; choose On or Off to decide yourself.
@@ -274,7 +274,7 @@ The price follows the length, and it takes about 5 minutes per minute of song. A
 </details>
 
 <details>
-<summary><b>The artist kit, place angles and storyboard pictures</b></summary>
+<summary><b>The artist kit, place angles and the storyboard's pieces</b></summary>
 
 <br>
 
@@ -283,7 +283,7 @@ The price follows the length, and it takes about 5 minutes per minute of song. A
 - **Draw Place Angles** draws a kit place again from other sides (Three-Quarter, Side, Low): leave **Draw Them** off for the price, then turn it on (with the **Credits** shown) to draw them, about a minute. Each comes back as a new place, `pending` until **Change Kit Piece** with **Keep (A Pending Piece)** keeps it or **Delete Kit Piece** leaves it out. A direction that names places of one set gets them as one set: the director cuts between the angles.
 - **Describe Kit Piece** draws an outfit, place or prop from its **Name** and **What It Looks Like**, no image needed (a place empty, an outfit laid out with nobody wearing it, a prop alone): leave **Draw Them** off for the price, then turn it on with the **Credits** shown. It comes back `pending` in that artist's kit, kept or left out the same way.
 - **List Storyboard Pictures** shows every picture its shots are made from that is drawn (its places and their angles, the outfits drawn on its people, the props the director designed), each by key (`place:3`, `outfit:1`, `outfit:world`, `person:1`, `prop:2`) with its price and its picture once drawn.
-- **Draw Storyboard Pictures** draws them now to see them before the video: leave **Draw Them** off for the price, then turn it on with the **Credits** shown. Those not drawn are drawn with the video, in its quote. Every drawn picture also waits in the artist's kit, `pending`, until **Change Kit Piece** with **Keep (A Pending Piece)** keeps it or **Delete Kit Piece** leaves it out.
+- Writing the storyboard draws them all (up to its price's pieces). **Draw Storyboard Pictures** draws one that failed, or one again (**Draw Again**): leave **Draw Them** off for the price, then turn it on with the **Credits** shown. Any still undrawn is drawn with the video, in its quote. Every drawn picture also waits in the artist's kit, `pending`, until **Change Kit Piece** with **Keep (A Pending Piece)** keeps it or **Delete Kit Piece** leaves it out.
 - **Leave Out a Set Angle** writes the next version without one angle.
 
 </details>
@@ -342,6 +342,11 @@ A **Motion Video** is a music video made with code: worlds, light, camera and ty
 MIT
 
 ## Changelog
+
+### 7.0.0
+
+- The storyboard shows the references: **Write Music Video Storyboard** draws and checks the places, outfits and props its shots are made from (its price: the direction plus those pieces, only the ones drawn charged), and **Get Storyboard** lists each shot's pieces. No opening frames are drawn or sent on any model.
+- **Draw Opening Frame** is removed (the API answers 410). **List Opening Frames** is deprecated: it lists frames drawn earlier until 2027-06-04; use **List Storyboard Pictures**.
 
 ### 6.11.1
 

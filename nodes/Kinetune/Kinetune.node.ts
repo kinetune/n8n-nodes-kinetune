@@ -1023,7 +1023,6 @@ export const OPERATION_IDS: Record<string, string[]> = {
 	getMusicVideoPlan: ['music_video_plans.get'],
 	getMusicVideoPlanWrite: ['music_video_plans.write'],
 	listMusicVideoFrames: ['music_video_plans.frames'],
-	drawMusicVideoFrame: ['music_video_plans.draw_frame'],
 	getMusicVideoStoryboard: ['music_video_plans.storyboard'],
 	deleteMusicVideoPlan: ['music_video_plans.delete'],
 	listMusicVideoDrafts: ['music_video_plans.list'],
@@ -2699,7 +2698,7 @@ export const OPERATIONS = [
 		name: 'Write Music Video Storyboard',
 		value: 'planMusicVideo',
 		description:
-			"The director's storyboard for a music video: the concept and every shot, each shot's opening moment drawn and checked, for the credits List Music Video Drafts shows for the same model and part of the song (a rewrite costs the same), in a minute or two; revise it with a note, then quote and create with its Plan ID",
+			"The director's storyboard for a music video: the concept and every shot, with the places, outfits and props its shots use drawn and checked (each shot is made from them), for the most credits List Music Video Drafts shows for the same model and part of the song (a rewrite costs the same), in a minute or two; revise it with a note, then quote and create with its Plan ID",
 		action: 'Write a music video storyboard',
 	},
 	{ name: 'Get Music Video Plan', value: 'getMusicVideoPlan', action: 'Get a music video plan' },
@@ -2738,25 +2737,18 @@ export const OPERATIONS = [
 		action: 'Get a music video plan being written',
 	},
 	{
-		name: 'List Opening Frames',
+		name: 'List Opening Frames (Deprecated)',
 		value: 'listMusicVideoFrames',
 		description:
-			"The pictures a plan's shots open on (each with its source, storyboard, artist or video, and whether the model is sent it), the price of one more, whether more can be drawn by hand, the shots that can't have one, and whether the rest are drawn with the video (MiniMax H3)",
+			'Deprecated (stops working on 2027-06-04; use List Storyboard Pictures): opening frames are no longer drawn or sent to any model, every shot is made from its places, outfits and props. Lists frames drawn earlier',
 		action: 'List opening frames',
 	},
 	{
 		name: 'Get Storyboard',
 		value: 'getMusicVideoStoryboard',
 		description:
-			'A storyboard: every shot with its picture so far, its camera and how it comes in, the outfits and what drawing the rest costs',
+			"A storyboard: every shot with its place's picture, the pieces it is made from (pieces: place, outfits, people, props), its camera and how it comes in, every piece with a picture, and what drawing the rest costs",
 		action: 'Get a music video storyboard',
-	},
-	{
-		name: 'Draw Opening Frame',
-		value: 'drawMusicVideoFrame',
-		description:
-			'Draws the picture a planned shot opens on, for the price shown (spends credits), in place of its storyboard picture; the video starts that shot from it, on every model',
-		action: 'Draw an opening frame',
 	},
 	{
 		name: 'Check Storyboard Model',
@@ -2782,7 +2774,7 @@ export const OPERATIONS = [
 		name: 'List Music Video Drafts',
 		value: 'listMusicVideoDrafts',
 		description:
-			"A song's storyboards not made into a video yet (last 30 days), to pick one up, and what writing one costs (price.credits: its direction and one picture a shot, for the model and part of the song set in Price For)",
+			"A song's storyboards not made into a video yet (last 30 days), to pick one up, and what writing one costs (price.credits: its direction and the most its pieces cost, places, angles, props and outfits drawn and checked, for the model and part of the song set in Price For; only those drawn are charged)",
 		action: 'List music video drafts',
 	},
 	{
@@ -2842,7 +2834,7 @@ export const OPERATIONS = [
 		name: 'Draw Storyboard Pictures',
 		value: 'drawMusicVideoPictures',
 		description:
-			"Draws a storyboard's places, angles, outfits and props to see them before the video; each waits in the kit to be kept (spends credits once confirmed)",
+			"Draws a storyboard's places, angles, outfits or props that failed, or draws one again (writing the storyboard draws them); each waits in the kit to be kept (spends credits once confirmed)",
 		action: "Draw a storyboard's pictures",
 	},
 	{
@@ -3860,7 +3852,6 @@ export const RESOURCES: { name: string; value: string; operations: string[] }[] 
 			'listMusicVideoDrafts',
 			'getMusicVideoStoryboard',
 			'listMusicVideoFrames',
-			'drawMusicVideoFrame',
 			'listMusicVideoPictures',
 			'drawMusicVideoPictures',
 			'dropMusicVideoAngle',
@@ -4547,8 +4538,7 @@ export class Kinetune implements INodeType {
 						type: 'options',
 						options: MUSIC_VIDEO_CATEGORIES,
 						default: 'performance',
-						description:
-							'The kind of video: its pace sets how many shots a viewer sees, each priced as a storyboard picture',
+						description: 'The kind of video: its pace sets how many shots a viewer sees',
 					},
 					{
 						displayName: 'Model',
@@ -4601,7 +4591,6 @@ export class Kinetune implements INodeType {
 							'deleteMusicVideoPlan',
 							'swapMusicVideoPlace',
 							'listMusicVideoFrames',
-							'drawMusicVideoFrame',
 							'checkMusicVideoModel',
 							'switchMusicVideoModel',
 							'listMusicVideoPictures',
@@ -4679,46 +4668,6 @@ export class Kinetune implements INodeType {
 				displayOptions: {
 					show: { operation: ['drawMusicVideoPictures'], picturesConfirm: [true] },
 				},
-			},
-			{
-				displayName: 'Draw All',
-				name: 'frameAll',
-				type: 'boolean',
-				default: false,
-				description:
-					'Whether to draw every frame not drawn yet at once (List Opening Frames: batch_shots), for their total price',
-				displayOptions: { show: { operation: ['drawMusicVideoFrame'] } },
-			},
-			{
-				displayName: 'Shots',
-				name: 'frameShots',
-				type: 'string',
-				default: '',
-				placeholder: '1,4,7',
-				description:
-					'With Draw All: the shots List Opening Frames gives in batch_shots, comma-separated',
-				displayOptions: { show: { operation: ['drawMusicVideoFrame'], frameAll: [true] } },
-			},
-			{
-				displayName: 'Shot',
-				name: 'frameShot',
-				type: 'number',
-				typeOptions: { minValue: 1, numberPrecision: 0 },
-				default: 1,
-				required: true,
-				description: "The shot's number in the plan (shots[].index)",
-				displayOptions: { show: { operation: ['drawMusicVideoFrame'], frameAll: [false] } },
-			},
-			{
-				displayName: 'Credits',
-				name: 'frameCredits',
-				type: 'number',
-				typeOptions: { minValue: 1, numberPrecision: 0 },
-				default: 26,
-				required: true,
-				description:
-					'The price shown (List Opening Frames: price.credits); another price is refused with the current one',
-				displayOptions: { show: { operation: ['drawMusicVideoFrame'] } },
 			},
 			{
 				displayName: 'Place',
@@ -7497,30 +7446,7 @@ export class Kinetune implements INodeType {
 						'GET',
 						`/api/v1/music-video-plans/${id('planId', i)}/frames`,
 					);
-				else if (operation === 'drawMusicVideoFrame') {
-					const all = Boolean(this.getNodeParameter('frameAll', i, false));
-					const shots = String(this.getNodeParameter('frameShots', i, '') || '')
-						.split(',')
-						.map((v) => Number(v.trim()))
-						.filter((n) => Number.isInteger(n) && n > 0);
-					if (all && !shots.length)
-						throw new NodeOperationError(
-							this.getNode(),
-							'Draw All needs the shots from List Opening Frames (batch_shots)',
-							{ itemIndex: i },
-						);
-					result = await api.call(
-						this,
-						'POST',
-						`/api/v1/music-video-plans/${id('planId', i)}/frames`,
-						all
-							? { all: true, shots, credits: Number(this.getNodeParameter('frameCredits', i)) }
-							: {
-									shot: Number(this.getNodeParameter('frameShot', i, 1)),
-									credits: Number(this.getNodeParameter('frameCredits', i)),
-								},
-					);
-				} else if (operation === 'getMusicVideoStoryboard')
+				else if (operation === 'getMusicVideoStoryboard')
 					result = await api.call(
 						this,
 						'GET',
