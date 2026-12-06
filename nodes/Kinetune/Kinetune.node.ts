@@ -2699,7 +2699,7 @@ export const OPERATIONS = [
 		name: 'Write Music Video Storyboard',
 		value: 'planMusicVideo',
 		description:
-			"The director's storyboard for a music video: the concept and every shot, for the credits List Music Video Drafts shows (a rewrite costs the same), in about a minute; revise it with a note, then quote and create with its Plan ID",
+			"The director's storyboard for a music video: the concept and every shot, each shot's opening moment drawn and checked, for the credits List Music Video Drafts shows for the same model and part of the song (a rewrite costs the same), in a minute or two; revise it with a note, then quote and create with its Plan ID",
 		action: 'Write a music video storyboard',
 	},
 	{ name: 'Get Music Video Plan', value: 'getMusicVideoPlan', action: 'Get a music video plan' },
@@ -2733,27 +2733,29 @@ export const OPERATIONS = [
 	{
 		name: 'Get Music Video Plan Being Written',
 		value: 'getMusicVideoPlanWrite',
+		description:
+			'A storyboard being written: its shots as they are written, then its pictures being drawn (phase drawing, pictures done of total), until its status is ready',
 		action: 'Get a music video plan being written',
 	},
 	{
 		name: 'List Opening Frames',
 		value: 'listMusicVideoFrames',
 		description:
-			"The pictures a plan's shots open on, the price of one more, and the shots that can't have one",
+			"The pictures a plan's shots open on (each with its source, storyboard, artist or video, and whether the model is sent it), the price of one more, whether more can be drawn by hand, the shots that can't have one, and whether the rest are drawn with the video (MiniMax H3)",
 		action: 'List opening frames',
 	},
 	{
 		name: 'Get Storyboard',
 		value: 'getMusicVideoStoryboard',
 		description:
-			'A storyboard: every shot with its picture so far, the outfits and what drawing the rest costs',
+			'A storyboard: every shot with its picture so far, its camera and how it comes in, the outfits and what drawing the rest costs',
 		action: 'Get a music video storyboard',
 	},
 	{
 		name: 'Draw Opening Frame',
 		value: 'drawMusicVideoFrame',
 		description:
-			'Draws the picture a planned shot opens on, for the price shown (spends credits); the video starts that shot from it',
+			'Draws the picture a planned shot opens on, for the price shown (spends credits), in place of its storyboard picture; the video starts that shot from it, on every model',
 		action: 'Draw an opening frame',
 	},
 	{
@@ -2780,7 +2782,7 @@ export const OPERATIONS = [
 		name: 'List Music Video Drafts',
 		value: 'listMusicVideoDrafts',
 		description:
-			"A song's storyboards not made into a video yet (last 30 days), to pick one up, and what writing one costs (price.credits)",
+			"A song's storyboards not made into a video yet (last 30 days), to pick one up, and what writing one costs (price.credits: its direction and one picture a shot, for the model and part of the song set in Price For)",
 		action: 'List music video drafts',
 	},
 	{
@@ -4065,7 +4067,7 @@ export class Kinetune implements INodeType {
 				default: 0,
 				required: true,
 				description:
-					'The price of writing the storyboard (List Music Video Drafts: price.credits); a rewrite costs the same. Another price is refused with the current one. Charged once it is written, nothing if it fails',
+					'The price of writing the storyboard (List Music Video Drafts: price.credits, for the same model and part of the song): its direction and one picture a shot; a rewrite costs the same. Another price is refused with the current one. Charged once it is written, only the pictures drawn; nothing if it fails',
 				displayOptions: { show: { operation: ['planMusicVideo'] } },
 			},
 			{
@@ -4528,6 +4530,51 @@ export class Kinetune implements INodeType {
 						],
 					},
 				},
+			},
+			{
+				displayName: 'Price For',
+				name: 'draftsPriceFor',
+				type: 'collection',
+				placeholder: 'Add Field',
+				default: {},
+				displayOptions: { show: { operation: ['listMusicVideoDrafts'] } },
+				description:
+					'The storyboard the price is for: its model, kind and part of the song (the default model, Performance and the whole song when left out)',
+				options: [
+					{
+						displayName: 'Category',
+						name: 'category',
+						type: 'options',
+						options: MUSIC_VIDEO_CATEGORIES,
+						default: 'performance',
+						description:
+							'The kind of video: its pace sets how many shots a viewer sees, each priced as a storyboard picture',
+					},
+					{
+						displayName: 'Model',
+						name: 'model',
+						type: 'options',
+						options: MUSIC_VIDEO_MODELS,
+						default: 'one-take',
+						description: 'The model the storyboard is for; it sets how many shots are priced',
+					},
+					{
+						displayName: 'Start (Seconds)',
+						name: 'startSeconds',
+						type: 'number',
+						typeOptions: { minValue: 0 },
+						default: 0,
+						description: 'With End: where the part of the song starts',
+					},
+					{
+						displayName: 'End (Seconds)',
+						name: 'endSeconds',
+						type: 'number',
+						typeOptions: { minValue: 0 },
+						default: 0,
+						description: 'Where it ends; 0: the whole song',
+					},
+				],
 			},
 			{
 				displayName: 'Write ID',
@@ -7673,13 +7720,26 @@ export class Kinetune implements INodeType {
 						'GET',
 						`/api/v1/motion-video-plans/${id('motionPlanId', i)}/preview`,
 					);
-				else if (operation === 'listMusicVideoDrafts')
-					result = await api.call(
-						this,
-						'GET',
-						'/api/v1/music-video-plans?song_id=' + id('analysisSongId', i),
-					);
-				else if (operation === 'reviseMusicVideoShot')
+				else if (operation === 'listMusicVideoDrafts') {
+					const priceFor = this.getNodeParameter('draftsPriceFor', i, {}) as {
+						model?: string;
+						category?: string;
+						startSeconds?: number;
+						endSeconds?: number;
+					};
+					const query = new URLSearchParams({
+						song_id: required('analysisSongId', i),
+						...(priceFor.model ? { model: priceFor.model } : {}),
+						...(priceFor.category ? { category: priceFor.category } : {}),
+						...(Number(priceFor.endSeconds) > Number(priceFor.startSeconds ?? 0)
+							? {
+									start_seconds: String(priceFor.startSeconds ?? 0),
+									end_seconds: String(priceFor.endSeconds),
+								}
+							: {}),
+					});
+					result = await api.call(this, 'GET', '/api/v1/music-video-plans?' + query.toString());
+				} else if (operation === 'reviseMusicVideoShot')
 					result = await api.call(
 						this,
 						'POST',
