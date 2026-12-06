@@ -2740,7 +2740,7 @@ export const OPERATIONS = [
 		name: 'List Opening Frames (Deprecated)',
 		value: 'listMusicVideoFrames',
 		description:
-			'Deprecated (stops working on 2027-06-04; use List Storyboard Pictures): opening frames are no longer drawn or sent to any model, every shot is made from its places, outfits and props. Lists frames drawn earlier',
+			'Deprecated (stops working on 2027-06-04; use List Storyboard Pictures): opening frames are no longer drawn or sent to any model, every shot is made from its places, outfits and props. Lists frames drawn earlier.',
 		action: 'List opening frames',
 	},
 	{
