@@ -50,7 +50,10 @@ Every operation of the [Kinetune](https://kinetune.com/?utm_source=github&utm_me
 
 ## Quick start
 
-**1. Install.** In n8n: **Settings → Community nodes → Install**, and enter `@kinetune/n8n-nodes-kinetune`.
+**1. Add the node.** Kinetune is a [verified n8n node](https://n8n.io/integrations/kinetune/).
+
+- **n8n Cloud:** on the canvas, search for **Kinetune** in the nodes panel and drag it in. If it doesn't show up, the instance owner turns on **Verified Community Nodes** in the n8n Admin Panel and restarts the instance.
+- **Self-hosted n8n:** search for **Kinetune** on the canvas, or open **Settings → Community nodes → Install** and enter `@kinetune/n8n-nodes-kinetune`.
 
 **2. Add credentials.** Create a **Kinetune API** credential. n8n tests it by reading your account, so you know right away the key works.
 
@@ -85,7 +88,7 @@ Pick a **Resource** (Account, Artist, Artist Page, Character, Clip, Clip Folder,
 | **Song import** | Import released songs, follow them, give missing audio |
 | **Covers** | Price, make, redraw, list, use, delete |
 | **Clips** | Song draft, stock search, browse, similar clips, generate, import, folders |
-| **Videos** | Plan, quote, create, get, list, cancel, retry, delete, share |
+| **Videos** | Plan, quote, create, get, list, cancel, retry, delete, share, remove the Kinetune mark |
 | **Community** | Suggest, list, vote, follow ideas |
 
 Artist and song fields are searchable pickers: **From List** searches as you type and loads more as you scroll (songs show as "Title — Artist", and the song for a quote or video lists only analyzed songs), **By ID** takes an id or an expression.
@@ -180,6 +183,7 @@ Artist and song fields are searchable pickers: **From List** searches as you typ
 
 - **Music video plans:** plan a music video and get a plan, with the places, outfits and props its shots are made from drawn and checked (every model makes each shot from them; no opening frames are drawn any more). **List Opening Frames (Deprecated)** lists frames drawn earlier, which no model is sent, until 2027-06-04.
 - **Videos:** quote, create, get, list (by song, artist, type or a search over song, artist and music video concept; a page at a time: pass the result's `next_cursor` as **Cursor** for the next page, `counts` says how many match), cancel, retry, delete (lyric videos, Canvases and music videos).
+- **Free plan mark:** a Free plan video carries a small Kinetune mark (`marked` on the video and each of its `outputs`). With a plan, **Remove Kinetune Mark** makes it again without the mark, free, once per video (`can_unmark` says when; `unmarking` while it's made).
 - **Sharing:** make a delivered video public in the Community (a music video's concept reusable by anyone; tick **I Have the Right to Show the People in It Publicly** for a music video and **Kinetune May Post It on Its Socials** only when the person said so) or private again.
 - **Waiting:** while a video waits, get and list return `queue`: why (`plan_limit`, with its place in line, or `render_capacity`, with about how long; `generator_capacity` for a music video waiting for a free generator).
 - **Community:** suggest an idea for Kinetune, list and search ideas (most voted or newest, by status and area, yours only), get one with its comments, vote for it or take the vote back, follow it (an email when it ships) or stop.
@@ -344,6 +348,14 @@ A **Motion Video** is a music video made with code: worlds, light, camera and ty
 MIT
 
 ## Changelog
+
+### 7.2.0
+
+- **Remove Kinetune Mark**: a Free plan video's Kinetune mark removed with a plan, free, once per video. Get Video and List Videos pass `marked`, `can_unmark` and `unmarking` through, and `marked` on each output.
+
+### 7.1.0
+
+- **Referral**: **Get Invite Link** and **Use Invite Code**.
 
 ### 7.0.0
 

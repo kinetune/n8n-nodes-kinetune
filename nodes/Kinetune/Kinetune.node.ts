@@ -1042,6 +1042,7 @@ export const OPERATION_IDS: Record<string, string[]> = {
 	dropMusicVideoAngle: ['music_video_plans.drop_angle'],
 	cancel: ['videos.cancel'],
 	retry: ['videos.retry'],
+	unmark: ['videos.unmark'],
 	deleteVideo: ['videos.delete'],
 	listVideoDrafts: ['video_drafts.list'],
 	deleteVideoDrafts: ['video_drafts.delete'],
@@ -3009,6 +3010,13 @@ export const OPERATIONS = [
 	},
 	{ name: 'Retry Video', value: 'retry', action: 'Retry a video' },
 	{
+		name: 'Remove Kinetune Mark',
+		value: 'unmark',
+		description:
+			'Makes a Free plan video again without the Kinetune mark, free, once per video (needs a plan; marked and can_unmark on Get Video say when)',
+		action: 'Remove the Kinetune mark',
+	},
+	{
 		name: 'Get Options',
 		value: 'options',
 		description:
@@ -3939,6 +3947,7 @@ export const RESOURCES: { name: string; value: string; operations: string[] }[] 
 			'listVideos',
 			'cancel',
 			'retry',
+			'unmark',
 			'deleteVideo',
 			'shareVideo',
 			'unshareVideo',
@@ -4772,6 +4781,7 @@ export class Kinetune implements INodeType {
 							'get',
 							'cancel',
 							'retry',
+							'unmark',
 							'deleteVideo',
 							'reviseMusicVideoShot',
 							'priceMusicVideoRevision',
@@ -7730,6 +7740,8 @@ export class Kinetune implements INodeType {
 					result = await api.call(this, 'POST', '/api/v1/videos/' + id('videoId', i) + '/cancel');
 				else if (operation === 'retry')
 					result = await api.call(this, 'POST', '/api/v1/videos/' + id('videoId', i) + '/retry');
+				else if (operation === 'unmark')
+					result = await api.call(this, 'POST', '/api/v1/videos/' + id('videoId', i) + '/unmark');
 				else if (operation === 'options') result = await api.call(this, 'GET', '/api/v1/options');
 				else if (operation === 'listArtists')
 					result = await api.call(this, 'GET', '/api/v1/artists' + listQuery(i));
