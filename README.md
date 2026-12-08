@@ -71,12 +71,13 @@ Every operation of the [Kinetune](https://kinetune.com/?utm_source=github&utm_me
 
 ## Every operation
 
-Pick a **Resource** (Account, Artist, Artist Page, Character, Clip, Clip Folder, Cover, Idea, Kit, Look, Motion Video, Music Video Storyboard, Song, Song Creation, Song Import, Video), then its **Operation**. Workflows made with version 1 of the node keep their single Operation list.
+Pick a **Resource** (Account, Artist, Artist Page, Character, Clip, Clip Folder, Cover, Idea, Kit, Look, Motion Video, Music Video Storyboard, Referral, Song, Song Creation, Song Import, Video), then its **Operation**. Workflows made with version 1 of the node keep their single Operation list.
 
 | Area | What you can do |
 |---|---|
 | **Account** | Get the account and its credits, get the options |
 | **Workspaces** | List, create, rename, switch type |
+| **Referral** | Get the invite link, use a friend's invite code |
 | **Artists** | List, create, get, rename, archive; artist image; characters; face checks |
 | **Artist pages** | Claim the address, edit and preview the draft, publish, stats, profiles |
 | **Songs** | Upload, list, get, rename, archive, cover art, downloads, analysis, lyrics |
@@ -96,6 +97,7 @@ Artist and song fields are searchable pickers: **From List** searches as you typ
 
 - **Account:** get the account (the workspace, its plan and credit balance), get the options (lyric styles, visuals, clip moods, transitions and grades, formats, prices).
 - **Workspaces** (organizations in the API): list the workspaces of the key's creator (with their type and role; `current` is the key's own), create one they own (an artist's, holding one artist, or a label's, holding a roster), rename the key's workspace or switch its type.
+- **Referral:** the key creator's invite link and code, what a friend and they get (`terms`, in credits), this month's rewards and the friends who joined; use a friend's invite code (within 30 days of signing up, before any plan).
 - The key needs the `organizations:read` or `organizations:write` scope, ticked when it's created. It keeps acting for its own workspace, so choose a plan in a new workspace and create an API key there to work in it.
 
 </details>

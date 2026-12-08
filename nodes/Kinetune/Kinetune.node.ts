@@ -1053,6 +1053,8 @@ export const OPERATION_IDS: Record<string, string[]> = {
 	listOrganizations: ['organizations.list'],
 	createOrganization: ['organizations.create'],
 	updateOrganization: ['organizations.update'],
+	getReferrals: ['referrals.get'],
+	claimReferralCode: ['referrals.claim'],
 	getSongDraft: ['songs.draft'],
 	getVideoDraft: ['songs.video_draft.get'],
 	editVideoDraft: ['songs.video_draft.edit'],
@@ -2695,6 +2697,20 @@ export const OPERATIONS = [
 		action: 'Update the workspace',
 	},
 	{
+		name: 'Get Invite Link',
+		value: 'getReferrals',
+		description:
+			"The key creator's invite link and code, what a friend and they get (terms), this month's rewards and the friends who joined",
+		action: 'Get the invite link',
+	},
+	{
+		name: 'Use Invite Code',
+		value: 'claimReferralCode',
+		description:
+			"Joins through a friend's invite code, within 30 days of signing up and before any plan; credits come when the first plan starts",
+		action: 'Use an invite code',
+	},
+	{
 		name: 'Write Music Video Storyboard',
 		value: 'planMusicVideo',
 		description:
@@ -3865,6 +3881,7 @@ export const RESOURCES: { name: string; value: string; operations: string[] }[] 
 			'reviseMusicVideoShot',
 		],
 	},
+	{ name: 'Referral', value: 'referral', operations: ['getReferrals', 'claimReferralCode'] },
 	{
 		name: 'Song',
 		value: 'song',
@@ -5007,6 +5024,16 @@ export class Kinetune implements INodeType {
 				description:
 					'An artist workspace holds one artist; a label can become one only while it has one artist or none',
 				displayOptions: { show: { operation: ['updateOrganization'] } },
+			},
+			{
+				displayName: 'Invite Code',
+				name: 'referralCode',
+				type: 'string',
+				default: '',
+				required: true,
+				placeholder: 'ninavale',
+				description: 'The code, or the whole invite link, a friend gave you',
+				displayOptions: { show: { operation: ['claimReferralCode'] } },
 			},
 			{
 				displayName: 'Artist Name',
@@ -7817,6 +7844,12 @@ export class Kinetune implements INodeType {
 					result = await api.call(this, 'GET', '/api/v1/account');
 				else if (operation === 'listOrganizations')
 					result = await api.call(this, 'GET', '/api/v1/organizations');
+				else if (operation === 'getReferrals')
+					result = await api.call(this, 'GET', '/api/v1/referrals');
+				else if (operation === 'claimReferralCode')
+					result = await api.call(this, 'POST', '/api/v1/referrals/claim', {
+						code: String(this.getNodeParameter('referralCode', i)).trim(),
+					});
 				else if (operation === 'createOrganization')
 					result = await api.call(this, 'POST', '/api/v1/organizations', {
 						name: String(this.getNodeParameter('organizationName', i)).trim(),
