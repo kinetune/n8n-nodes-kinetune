@@ -2864,7 +2864,7 @@ export const OPERATIONS = [
 		name: 'Change Music Video Place',
 		value: 'swapMusicVideoPlace',
 		description:
-			"Another stock photo for one of a plan's places: the next draft, the same shots in that photo",
+			"Another stock photo for one of a plan's places: the next draft, the same shots in that photo (relit to the scene's light when its own doesn't fit: one more picture to draw)",
 		action: 'Change a music video place photo',
 	},
 	{
@@ -2984,7 +2984,7 @@ export const OPERATIONS = [
 		name: 'List Video Drafts',
 		value: 'listVideoDrafts',
 		description:
-			'Videos started in the studio and not made yet, one per song and kind, newest first (kept 30 days)',
+			'Videos started in the studio and not made yet, one per song and kind, and storyboards written outside the studio, newest first (kept 30 days)',
 		action: 'List video drafts',
 	},
 	{
@@ -7258,6 +7258,16 @@ export class Kinetune implements INodeType {
 				displayOptions: { show: { operation: ['makeCovers'] } },
 			},
 			{
+				displayName: 'Outfit',
+				name: 'coverOutfit',
+				type: 'string',
+				default: '',
+				placeholder: 'kit_…',
+				description:
+					"Optional: a kept outfit of the artist's (an ID from List Song Covers, outfits) they wear on every cover. Empty: the director designs a new look for the song (clothes, accessories, hair and make-up), never one from their other covers.",
+				displayOptions: { show: { operation: ['makeCovers'], coverArtist: ['always'] } },
+			},
+			{
 				displayName: 'Idea',
 				name: 'coverIdea',
 				type: 'string',
@@ -8204,6 +8214,11 @@ export class Kinetune implements INodeType {
 					const words = String(this.getNodeParameter('coverWords', i, 'none'));
 					const style = String(this.getNodeParameter('coverStyle', i, 'auto'));
 					const idea = String(this.getNodeParameter('coverIdea', i, '') || '').trim();
+					const artist = String(this.getNodeParameter('coverArtist', i, 'auto'));
+					const outfit =
+						artist === 'always'
+							? String(this.getNodeParameter('coverOutfit', i, '') || '').trim()
+							: '';
 					if (!(credits > 0))
 						throw new NodeOperationError(
 							this.getNode(),
@@ -8223,9 +8238,10 @@ export class Kinetune implements INodeType {
 						count: Math.trunc(Number(this.getNodeParameter('coverCount', i, 1)) || 1),
 						style,
 						...(vibes.length ? { vibes } : {}),
-						artist: String(this.getNodeParameter('coverArtist', i, 'auto')),
+						artist,
 						...(idea ? { idea } : {}),
 						words,
+						...(outfit ? { outfit } : {}),
 						credits,
 					});
 				} else if (operation === 'getCoverRequest')

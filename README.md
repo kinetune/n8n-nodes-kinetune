@@ -152,9 +152,9 @@ Artist and song fields are searchable pickers: **From List** searches as you typ
 <br>
 
 - **Price a round:** 1 to 4 covers, and a redraw.
-- **Make covers:** Kinetune's cover art director makes each a different idea for an analysed song: a style or Kinetune's pick, up to two vibes, the artist on it or not, your idea, and words spelled exactly as the song. Send the **Credits** Price Covers shows; needs a paid plan.
+- **Make covers:** Kinetune's cover art director makes each a different idea for an analysed song: a style or Kinetune's pick, up to two vibes, the artist on it or not, your idea, and words spelled exactly as the song. With the artist on every cover, **Outfit** dresses them in one of their kept outfits (an id from List Song Covers); left empty, the director designs a new look for the song. Send the **Credits** Price Covers shows; needs a paid plan.
 - **Get a round:** covers appear as they are drawn, in about a minute; only covers that pass their check are charged.
-- **Redraw** one with a note, **list** a song's covers (every cover it has had, made or uploaded, kept until deleted), **use** one (videos already made keep theirs) or **delete** one.
+- **Redraw** one with a note, **list** a song's covers (every cover it has had, made or uploaded, kept until deleted, and the artist's kept outfits), **use** one (videos already made keep theirs) or **delete** one.
 
 </details>
 
