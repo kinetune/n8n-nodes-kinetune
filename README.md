@@ -328,7 +328,7 @@ A **Motion Video** is a music video made with code: worlds, light, camera and ty
 
 | | |
 |---|---|
-| **Plan** | Uploading and making videos need an active plan: without one, those operations fail with `plan_required` (choose a plan in the app). |
+| **Plan** | Uploading and making videos need an active plan: without one, those operations fail with `plan_required` (choose a plan in the app). Create Artist fails the same way in a label or creator workspace that already holds as many artists (projects) as its plan does (Get Account: `limits.artists`): move up a plan in the app. |
 | **Storage** | They also need room in the plan's storage (Get Account: `storage`): `storage_full` means delete videos or archive songs you no longer need, or move up a plan. |
 | **Credits** | Creating a video spends credits. Quote it first: the quote is the exact number of credits, and creating with that quote id charges only when the video is delivered. |
 | **Webhooks** | To continue a workflow when a video is ready, set its callback URL to an n8n Webhook node; deliveries are signed with the `Kinetune-Signature` header. |
@@ -348,6 +348,14 @@ A **Motion Video** is a music video made with code: worlds, light, camera and ty
 MIT
 
 ## Changelog
+
+### 7.4.0
+
+- **Generate Clips** takes **Folder ID**: the clip folder they land in (List Clip Folders). Empty: your AI folder, as before.
+
+### 7.3.0
+
+- **Make Covers** takes **Outfit**: a kept outfit the artist wears on every cover of the round.
 
 ### 7.2.0
 

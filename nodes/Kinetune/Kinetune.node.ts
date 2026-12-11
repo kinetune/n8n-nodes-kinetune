@@ -5593,6 +5593,15 @@ export class Kinetune implements INodeType {
 				displayOptions: { show: { operation: ['generateClips'] } },
 			},
 			{
+				displayName: 'Folder ID',
+				name: 'clipGenerateFolderId',
+				type: 'string',
+				default: '',
+				placeholder: 'folder_…',
+				description: 'The clip folder they land in (List Clip Folders). Empty: your AI folder.',
+				displayOptions: { show: { operation: ['generateClips'] } },
+			},
+			{
 				displayName: 'How Many',
 				name: 'clipCount',
 				type: 'number',
@@ -8747,6 +8756,7 @@ export class Kinetune implements INodeType {
 							? { loop: true }
 							: {}),
 						...(text('clipStyle') ? { style: text('clipStyle') } : {}),
+						...(text('clipGenerateFolderId') ? { folder_id: text('clipGenerateFolderId') } : {}),
 						...(credits > 0 ? { credits } : {}),
 					});
 				} else if (operation === 'analyzeClips')
