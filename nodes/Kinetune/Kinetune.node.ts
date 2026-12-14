@@ -11,6 +11,8 @@ import type {
 	IDataObject,
 } from 'n8n-workflow';
 import { NodeApiError, NodeConnectionTypes, NodeOperationError } from 'n8n-workflow';
+import { additionalOf, fieldValue, versionedFields } from './additionalFields';
+import { pageChanges } from './artistPage';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- API JSON is open-ended
 type Json = Record<string, any>;
@@ -398,7 +400,7 @@ const effectsField = (
 /** A fixedCollection of effects as the API takes them (at most three, each once: the API says which when not). */
 function effectsOf(ctx: IExecuteFunctions, name: string, index: number) {
 	const list =
-		(ctx.getNodeParameter(name, index, {}) as { effect?: Array<{ id: string; amount: number }> })
+		(fieldValue(ctx, name, index, {}) as { effect?: Array<{ id: string; amount: number }> })
 			.effect ?? [];
 	if (list.length > 3)
 		throw new NodeOperationError(ctx.getNode(), 'Up to three effects', { itemIndex: index });
@@ -414,7 +416,7 @@ export const SONG_MODEL_OPTIONS = [
 	{ name: 'MiniMax Music 3', value: 'minimax-music-3' },
 ];
 const locatorValue = (ctx: IExecuteFunctions, name: string, index: number) =>
-	String(ctx.getNodeParameter(name, index, '', { extractValue: true }) ?? '').trim();
+	String(fieldValue(ctx, name, index, '', { extractValue: true }) ?? '').trim();
 
 // Sizes are entered as percentages of the lyric style's design and sent as multipliers (100% = omitted).
 const scaleField = (key: string, percent: number) =>
@@ -435,18 +437,18 @@ export const CANVAS_ATMOSPHERES = [
 	'dust',
 ];
 function canvasPicture(ctx: IExecuteFunctions, index: number) {
-	const text = (name: string) => String(ctx.getNodeParameter(name, index, '') || '').trim();
-	const kind = String(ctx.getNodeParameter('canvasPicture', index, 'clips'));
+	const text = (name: string) => String(fieldValue(ctx, name, index, '') || '').trim();
+	const kind = String(fieldValue(ctx, 'canvasPicture', index, 'clips'));
 	if (kind === 'cover')
-		return { kind, motion: String(ctx.getNodeParameter('canvasMotion', index, 'push')) };
+		return { kind, motion: String(fieldValue(ctx, 'canvasMotion', index, 'push')) };
 	if (kind === 'visualizer') {
 		const preset = text('canvasVisual');
 		return { kind, ...(preset ? { preset } : {}) };
 	}
 	if (kind === 'generate') {
 		const prompt = text('canvasPrompt'),
-			who = String(ctx.getNodeParameter('canvasWith', index, 'none')),
-			video = String(ctx.getNodeParameter('canvasVideo', index, 'standard'));
+			who = String(fieldValue(ctx, 'canvasWith', index, 'none')),
+			video = String(fieldValue(ctx, 'canvasVideo', index, 'standard'));
 		const character = who === 'character' ? text('canvasCharacterId') : '';
 		if (who === 'character' && !character)
 			throw new NodeOperationError(ctx.getNode(), 'Pick the cast character (List Characters)', {
@@ -455,65 +457,61 @@ function canvasPicture(ctx: IExecuteFunctions, index: number) {
 		return {
 			kind,
 			...(prompt ? { prompt } : {}),
-			from: String(ctx.getNodeParameter('canvasFrom', index, 'song')),
+			from: String(fieldValue(ctx, 'canvasFrom', index, 'song')),
 			with: character || who,
 			video: video === 'still' ? null : video,
 		};
 	}
-	const moods = commaList(ctx.getNodeParameter('canvasMoods', index, '')),
-		folders = commaList(ctx.getNodeParameter('canvasFolders', index, ''));
-	const stockIds = commaList(ctx.getNodeParameter('canvasStockIds', index, ''));
-	const fill = String(ctx.getNodeParameter('canvasFill', index, 'blur')),
+	const moods = commaList(fieldValue(ctx, 'canvasMoods', index, '')),
+		folders = commaList(fieldValue(ctx, 'canvasFolders', index, ''));
+	const stockIds = commaList(fieldValue(ctx, 'canvasStockIds', index, ''));
+	const fill = String(fieldValue(ctx, 'canvasFill', index, 'blur')),
 		colour = text('canvasFillColour');
 	if (fill === 'colour' && !/^#[0-9a-fA-F]{6}$/.test(colour))
 		throw new NodeOperationError(ctx.getNode(), 'Fill Colour is a colour like #1a1a1a', {
 			itemIndex: index,
 		});
 	const num = (name: string, fallback: number) => {
-		const v = Number(ctx.getNodeParameter(name, index, fallback));
+		const v = Number(fieldValue(ctx, name, index, fallback));
 		return Number.isFinite(v) ? v : fallback;
 	};
 	return {
 		kind: 'clips',
 		...(moods.length || folders.length ? { sources: { moods, folders } } : {}),
 		...(stockIds.length ? { stock_ids: stockIds } : {}),
-		grade: String(ctx.getNodeParameter('canvasGrade', index, 'clean')),
+		grade: String(fieldValue(ctx, 'canvasGrade', index, 'clean')),
 		grade_amount: num('canvasGradeAmount', 1),
 		fill,
 		...(fill === 'colour' ? { fill_colour: colour } : {}),
-		speed: Number(ctx.getNodeParameter('canvasSpeed', index, 1)),
-		cut: String(ctx.getNodeParameter('canvasCut', index, 'hard')),
+		speed: Number(fieldValue(ctx, 'canvasSpeed', index, 1)),
+		cut: String(fieldValue(ctx, 'canvasCut', index, 'hard')),
 		crossfade: num('canvasCrossfade', 0.75),
-		camera: String(ctx.getNodeParameter('canvasCamera', index, 'still')),
-		fade: Boolean(ctx.getNodeParameter('canvasFade', index, false)),
+		camera: String(fieldValue(ctx, 'canvasCamera', index, 'still')),
+		fade: Boolean(fieldValue(ctx, 'canvasFade', index, false)),
 		framing: {
 			x: num('canvasFramingX', 0),
 			y: num('canvasFramingY', 0),
 			zoom: num('canvasZoom', 1),
 		},
 		rotate: num('canvasRotate', 0),
-		steady: Boolean(ctx.getNodeParameter('canvasSteady', index, false)),
+		steady: Boolean(fieldValue(ctx, 'canvasSteady', index, false)),
 	};
 }
 function canvasRequest(ctx: IExecuteFunctions, index: number) {
 	const picture = canvasPicture(ctx, index);
-	const light = String(ctx.getNodeParameter('canvasLight', index, '') || '').trim();
+	const light = String(fieldValue(ctx, 'canvasLight', index, '') || '').trim();
 	const seed =
-		picture.kind === 'clips'
-			? Math.trunc(Number(ctx.getNodeParameter('canvasSeed', index, 0) || 0))
-			: 0;
+		picture.kind === 'clips' ? Math.trunc(Number(fieldValue(ctx, 'canvasSeed', index, 0) || 0)) : 0;
 	return {
 		type: 'canvas',
 		song_id: locatorValue(ctx, 'songId', index),
 		picture,
 		variations:
-			picture.kind === 'clips'
-				? Number(ctx.getNodeParameter('canvasVariations', index, 1) || 1)
-				: 1,
-		loop: String(ctx.getNodeParameter('canvasLoop', index, 'drift')),
-		seconds: Math.round(Number(ctx.getNodeParameter('canvasSeconds', index, 8) || 8) * 10) / 10,
+			picture.kind === 'clips' ? Number(fieldValue(ctx, 'canvasVariations', index, 1) || 1) : 1,
+		loop: String(fieldValue(ctx, 'canvasLoop', index, 'drift')),
+		seconds: Math.round(Number(fieldValue(ctx, 'canvasSeconds', index, 8) || 8) * 10) / 10,
 		...(light ? { light: { preset: light } } : {}),
-		atmosphere: String(ctx.getNodeParameter('canvasAtmosphere', index, 'none')),
+		atmosphere: String(fieldValue(ctx, 'canvasAtmosphere', index, 'none')),
 		effects: effectsOf(ctx, 'canvasEffects', index),
 		...(seed > 0 ? { edit: { seed } } : {}),
 	};
@@ -529,26 +527,24 @@ const BRIEF_DEFAULTS: Record<string, unknown> = {
 	aspect_ratio: '9:16',
 };
 function musicVideoBrief(ctx: IExecuteFunctions, index: number) {
-	const text = (name: string) => String(ctx.getNodeParameter(name, index, '') || '').trim();
+	const text = (name: string) => String(fieldValue(ctx, name, index, '') || '').trim();
 	const direction = text('musicDirection'),
 		style = text('musicStyle'),
 		outfitKit = text('musicOutfitKit').replace(/^@/, ''),
 		onScreen = text('musicOnScreen'),
 		performer = text('musicPerformer');
-	const section = String(ctx.getNodeParameter('musicLength', index, 'whole')) === 'section';
+	const section = String(fieldValue(ctx, 'musicLength', index, 'whole')) === 'section';
 	return {
-		model: String(ctx.getNodeParameter('musicModel', index, BRIEF_DEFAULTS.model)),
-		category: String(ctx.getNodeParameter('musicCategory', index, BRIEF_DEFAULTS.category)),
-		aspect_ratio: String(
-			ctx.getNodeParameter('musicAspectRatio', index, BRIEF_DEFAULTS.aspect_ratio),
-		),
+		model: String(fieldValue(ctx, 'musicModel', index, BRIEF_DEFAULTS.model)),
+		category: String(fieldValue(ctx, 'musicCategory', index, BRIEF_DEFAULTS.category)),
+		aspect_ratio: String(fieldValue(ctx, 'musicAspectRatio', index, BRIEF_DEFAULTS.aspect_ratio)),
 		...(style ? { style } : {}),
 		...(direction ? { direction } : {}),
 		...(section
 			? {
 					trim: {
-						start_seconds: Number(ctx.getNodeParameter('musicStart', index, 0) || 0),
-						end_seconds: Number(ctx.getNodeParameter('musicEnd', index, 0) || 0),
+						start_seconds: Number(fieldValue(ctx, 'musicStart', index, 0) || 0),
+						end_seconds: Number(fieldValue(ctx, 'musicEnd', index, 0) || 0),
 					},
 				}
 			: {}),
@@ -559,7 +555,7 @@ function musicVideoBrief(ctx: IExecuteFunctions, index: number) {
 		...(() => {
 			const people = (
 				(
-					ctx.getNodeParameter('musicPeople', index, {}) as {
+					fieldValue(ctx, 'musicPeople', index, {}) as {
 						person?: Array<{ character: string; does?: string; outfit?: string }>;
 					}
 				).person ?? []
@@ -582,37 +578,37 @@ function musicVideoBrief(ctx: IExecuteFunctions, index: number) {
 			return people.length ? { people } : {};
 		})(),
 		// The places the brief leaves open: invented (the API's default, not sent) or real ones the director finds.
-		...(String(ctx.getNodeParameter('musicScenes', index, 'invent')) === 'stock'
+		...(String(fieldValue(ctx, 'musicScenes', index, 'invent')) === 'stock'
 			? { scenes: { mode: 'stock' } }
 			: {}),
 		// How the shots meet: cuts (the API's default, not sent) or continuous takes.
-		...(String(ctx.getNodeParameter('musicTakes', index, 'cuts')) === 'continuous'
+		...(String(fieldValue(ctx, 'musicTakes', index, 'cuts')) === 'continuous'
 			? { takes: 'continuous' }
 			: {}),
 		// Lip-sync: the director decides (the API's default, not sent) or never.
-		...(String(ctx.getNodeParameter('musicLipsync', index, 'auto')) === 'never'
+		...(String(fieldValue(ctx, 'musicLipsync', index, 'auto')) === 'never'
 			? { lipsync: 'never' }
 			: {}),
 		// Only what's in the kit: on or off when chosen, else the API's default (on when the direction names a kit piece).
 		...(() => {
-			const only = String(ctx.getNodeParameter('musicKitOnly', index, '') || '');
+			const only = String(fieldValue(ctx, 'musicKitOnly', index, '') || '');
 			return only === 'on' ? { kit_only: true } : only === 'off' ? { kit_only: false } : {};
 		})(),
-		...(String(ctx.getNodeParameter('musicLookId', index, '') || '').trim()
-			? { look_id: String(ctx.getNodeParameter('musicLookId', index, '')).trim() }
+		...(String(fieldValue(ctx, 'musicLookId', index, '') || '').trim()
+			? { look_id: String(fieldValue(ctx, 'musicLookId', index, '')).trim() }
 			: {}),
 		// Who else: the director may cast (the API's default, not sent) or only who was picked.
-		...(String(ctx.getNodeParameter('musicCastMode', index, '') || '') === 'exact'
+		...(String(fieldValue(ctx, 'musicCastMode', index, '') || '') === 'exact'
 			? { cast_mode: 'exact' }
 			: {}),
 		// One of the song's ideas (Write Music Video Ideas) the director builds it on.
 		...(() => {
-			const ideas = String(ctx.getNodeParameter('musicIdeasId', index, '') || '').trim();
+			const ideas = String(fieldValue(ctx, 'musicIdeasId', index, '') || '').trim();
 			return ideas
 				? {
 						idea: {
 							ideas_id: ideas,
-							index: Number(ctx.getNodeParameter('musicIdeaIndex', index, 1)) || 1,
+							index: Number(fieldValue(ctx, 'musicIdeaIndex', index, 1)) || 1,
 						},
 					}
 				: {};
@@ -623,12 +619,12 @@ function musicVideoBrief(ctx: IExecuteFunctions, index: number) {
 function musicVideoIdeasRequest(ctx: IExecuteFunctions, index: number) {
 	const brief: Record<string, unknown> = musicVideoBrief(ctx, index);
 	delete brief.idea;
-	const wait = ctx.getNodeParameter('musicIdeasWait', index, true) !== false;
+	const wait = fieldValue(ctx, 'musicIdeasWait', index, true) !== false;
 	return {
 		song_id: locatorValue(ctx, 'songId', index),
 		...brief,
-		count: Number(ctx.getNodeParameter('musicIdeasCount', index, 1)) || 1,
-		credits: Number(ctx.getNodeParameter('musicIdeasCredits', index, 0)),
+		count: Number(fieldValue(ctx, 'musicIdeasCount', index, 1)) || 1,
+		credits: Number(fieldValue(ctx, 'musicIdeasCredits', index, 0)),
 		...(wait ? {} : { wait: false }),
 	};
 }
@@ -655,7 +651,7 @@ function jsonObject(
 	label: string,
 	holds: string,
 ) {
-	const raw = ctx.getNodeParameter(name, index, '{}');
+	const raw = fieldValue(ctx, name, index, '{}');
 	let value: unknown;
 	try {
 		value = typeof raw === 'string' ? JSON.parse(raw) : raw;
@@ -673,9 +669,9 @@ function jsonObject(
 // A music video from a plan (Plan ID: its brief replaces the fields) or from the brief. A test of the plan is one video, made at 480p
 // with no outro, so the outro is left out of it.
 function musicVideoRequest(ctx: IExecuteFunctions, index: number) {
-	const planId = String(ctx.getNodeParameter('musicPlanId', index, '') || '').trim();
-	const refinishId = String(ctx.getNodeParameter('musicRefinishId', index, '') || '').trim();
-	const editId = String(ctx.getNodeParameter('musicEditId', index, '') || '').trim();
+	const planId = String(fieldValue(ctx, 'musicPlanId', index, '') || '').trim();
+	const refinishId = String(fieldValue(ctx, 'musicRefinishId', index, '') || '').trim();
+	const editId = String(fieldValue(ctx, 'musicEditId', index, '') || '').trim();
 	// An edited video's new version: the saved edit says everything, its release card too.
 	if (editId)
 		return {
@@ -684,15 +680,15 @@ function musicVideoRequest(ctx: IExecuteFunctions, index: number) {
 			song_id: locatorValue(ctx, 'songId', index),
 			edit: { video_id: editId },
 		};
-	const test = Boolean(planId && !refinishId && ctx.getNodeParameter('musicTest', index, false));
-	const outro = test ? [] : (ctx.getNodeParameter('musicOutro', index, []) as string[]);
-	const outroKind = String(ctx.getNodeParameter('musicOutroKind', index, 'director') || 'director');
+	const test = Boolean(planId && !refinishId && fieldValue(ctx, 'musicTest', index, false));
+	const outro = test ? [] : (fieldValue(ctx, 'musicOutro', index, []) as string[]);
+	const outroKind = String(fieldValue(ctx, 'musicOutroKind', index, 'director') || 'director');
 	return {
 		type: 'music-video',
-		variations: Number(ctx.getNodeParameter('musicVariations', index, 1) || 1),
+		variations: Number(fieldValue(ctx, 'musicVariations', index, 1) || 1),
 		song_id: locatorValue(ctx, 'songId', index),
 		...(() => {
-			const quality = String(ctx.getNodeParameter('musicQuality', index, '') || '');
+			const quality = String(fieldValue(ctx, 'musicQuality', index, '') || '');
 			return quality ? { quality } : {};
 		})(),
 		...(refinishId
@@ -702,9 +698,7 @@ function musicVideoRequest(ctx: IExecuteFunctions, index: number) {
 				: {
 						...musicVideoBrief(ctx, index),
 						...(() => {
-							const casting = String(
-								ctx.getNodeParameter('musicCastingId', index, '') || '',
-							).trim();
+							const casting = String(fieldValue(ctx, 'musicCastingId', index, '') || '').trim();
 							return casting ? { casting_id: casting } : {};
 						})(),
 					}),
@@ -714,16 +708,16 @@ function musicVideoRequest(ctx: IExecuteFunctions, index: number) {
 // A motion video: a plan's score rendered, in the formats chosen (none: the plan's own).
 // Or made for you (Made From: a brief): one video writes an idea for the brief, its storyboard, draws and renders it.
 function motionVideoRequest(ctx: IExecuteFunctions, index: number) {
-	const ratios = ctx.getNodeParameter('motionAspectRatios', index, []) as string[];
+	const ratios = fieldValue(ctx, 'motionAspectRatios', index, []) as string[];
 	const formats = ratios.length ? { aspect_ratios: ratios } : {};
-	if (String(ctx.getNodeParameter('motionFrom', index, 'plan')) !== 'brief')
+	if (String(fieldValue(ctx, 'motionFrom', index, 'plan')) !== 'brief')
 		return {
 			type: 'motion-video',
 			song_id: locatorValue(ctx, 'songId', index),
-			plan_id: String(ctx.getNodeParameter('motionPlanId', index, '')).trim(),
+			plan_id: String(fieldValue(ctx, 'motionPlanId', index, '')).trim(),
 			...formats,
 		};
-	const text = (name: string) => String(ctx.getNodeParameter(name, index, '') || '').trim();
+	const text = (name: string) => String(fieldValue(ctx, name, index, '') || '').trim();
 	// An idea already written: it keeps its own brief and part of the song.
 	const ideaPlan = text('motionAutoIdeaPlanId');
 	if (ideaPlan)
@@ -734,7 +728,7 @@ function motionVideoRequest(ctx: IExecuteFunctions, index: number) {
 			brief: {
 				idea: {
 					plan_id: ideaPlan,
-					index: Number(ctx.getNodeParameter('motionAutoIdeaIndex', index, 1)) || 1,
+					index: Number(fieldValue(ctx, 'motionAutoIdeaIndex', index, 1)) || 1,
 				},
 			},
 		};
@@ -755,7 +749,7 @@ function motionVideoRequest(ctx: IExecuteFunctions, index: number) {
 			);
 		}
 	}
-	const section = String(ctx.getNodeParameter('motionAutoLength', index, 'whole')) === 'section';
+	const section = String(fieldValue(ctx, 'motionAutoLength', index, 'whole')) === 'section';
 	return {
 		type: 'motion-video',
 		song_id: locatorValue(ctx, 'songId', index),
@@ -766,13 +760,13 @@ function motionVideoRequest(ctx: IExecuteFunctions, index: number) {
 			...(style ? { style } : {}),
 			...(artist ? { artist_on_screen: artist === 'on' } : {}),
 			...(cast !== undefined ? { cast } : {}),
-			...outroOf(ctx.getNodeParameter('motionAutoOutro', index, []) as string[]),
+			...outroOf(fieldValue(ctx, 'motionAutoOutro', index, []) as string[]),
 		},
 		...(section
 			? {
 					trim: {
-						start_seconds: Number(ctx.getNodeParameter('motionAutoStart', index, 0) || 0),
-						end_seconds: Number(ctx.getNodeParameter('motionAutoEnd', index, 0) || 0),
+						start_seconds: Number(fieldValue(ctx, 'motionAutoStart', index, 0) || 0),
+						end_seconds: Number(fieldValue(ctx, 'motionAutoEnd', index, 0) || 0),
 					},
 				}
 			: {}),
@@ -781,27 +775,24 @@ function motionVideoRequest(ctx: IExecuteFunctions, index: number) {
 // Motion video ideas for the brief (Ideas: one to three, each away from the song's ideas already written), or more for an earlier
 // plan of the song with a note (Revise: its brief kept, only the fields set here sent).
 function motionIdeasRequest(ctx: IExecuteFunctions, index: number) {
-	const text = (name: string) => String(ctx.getNodeParameter(name, index, '') || '').trim();
-	const revise = ctx.getNodeParameter('motionRevise', index, {}) as {
-		planId?: string;
-		note?: string;
-	};
+	const text = (name: string) => String(fieldValue(ctx, name, index, '') || '').trim();
+	const revise = fieldValue(ctx, 'motionRevise', index, {}) as { planId?: string; note?: string };
 	const planId = String(revise.planId || '').trim(),
 		note = String(revise.note || '').trim();
 	const direction = text('motionDirection'),
 		kind = text('motionKind'),
 		style = text('motionStyle');
-	const aspect = String(ctx.getNodeParameter('motionAspectRatio', index, '16:9'));
-	const section = String(ctx.getNodeParameter('motionLength', index, 'whole')) === 'section';
-	const wait = ctx.getNodeParameter('motionWait', index, true) !== false;
-	const count = Number(ctx.getNodeParameter('motionIdeasCount', index, 1)) || 1;
+	const aspect = String(fieldValue(ctx, 'motionAspectRatio', index, '16:9'));
+	const section = String(fieldValue(ctx, 'motionLength', index, 'whole')) === 'section';
+	const wait = fieldValue(ctx, 'motionWait', index, true) !== false;
+	const count = Number(fieldValue(ctx, 'motionIdeasCount', index, 1)) || 1;
 	// Who is in it: the artist on or off screen (or the director's call), and exactly the people listed (or the director casts the story).
 	const artist = text('motionArtistOnScreen'),
 		exact = text('motionCastMode') === 'exact';
 	const cast = exact
 		? (
 				(
-					ctx.getNodeParameter('motionCast', index, {}) as {
+					fieldValue(ctx, 'motionCast', index, {}) as {
 						person?: Array<{ who?: string; look?: string; character?: string }>;
 					}
 				).person ?? []
@@ -827,27 +818,24 @@ function motionIdeasRequest(ctx: IExecuteFunctions, index: number) {
 		...(style ? { style } : {}),
 		...(artist ? { artist_on_screen: artist === 'on' } : {}),
 		...(cast ? { cast } : {}),
-		...outroOf(ctx.getNodeParameter('motionOutro', index, []) as string[]),
+		...outroOf(fieldValue(ctx, 'motionOutro', index, []) as string[]),
 		...(!planId || aspect !== '16:9' ? { aspect_ratio: aspect } : {}),
 		...(section
 			? {
 					trim: {
-						start_seconds: Number(ctx.getNodeParameter('motionStart', index, 0) || 0),
-						end_seconds: Number(ctx.getNodeParameter('motionEnd', index, 0) || 0),
+						start_seconds: Number(fieldValue(ctx, 'motionStart', index, 0) || 0),
+						end_seconds: Number(fieldValue(ctx, 'motionEnd', index, 0) || 0),
 					},
 				}
 			: {}),
-		credits: Number(ctx.getNodeParameter('motionIdeasCredits', index, 0)),
+		credits: Number(fieldValue(ctx, 'motionIdeasCredits', index, 0)),
 		...(planId ? { revise: { plan_id: planId, ...(note ? { note } : {}) } } : {}),
 		...(wait ? {} : { wait: false }),
 	};
 }
 // A plan for the brief, or a rewrite of an earlier plan of the song with a note (Revise).
 function musicVideoPlanRequest(ctx: IExecuteFunctions, index: number) {
-	const revise = ctx.getNodeParameter('musicRevise', index, {}) as {
-		planId?: string;
-		note?: string;
-	};
+	const revise = fieldValue(ctx, 'musicRevise', index, {}) as { planId?: string; note?: string };
 	const planId = String(revise.planId || '').trim(),
 		note = String(revise.note || '').trim();
 	if (Boolean(planId) !== Boolean(note))
@@ -862,11 +850,11 @@ function musicVideoPlanRequest(ctx: IExecuteFunctions, index: number) {
 			)
 		: brief;
 	// Off: answers at once with the shot list being written (Get Music Video Plan Being Written reads it until it is ready).
-	const wait = ctx.getNodeParameter('musicWait', index, true) !== false;
+	const wait = fieldValue(ctx, 'musicWait', index, true) !== false;
 	return {
 		song_id: locatorValue(ctx, 'songId', index),
 		...sent,
-		credits: Number(ctx.getNodeParameter('musicPlanCredits', index, 0)),
+		credits: Number(fieldValue(ctx, 'musicPlanCredits', index, 0)),
 		...(planId ? { revise: { plan_id: planId, note } } : {}),
 		...(wait ? {} : { wait: false }),
 	};
@@ -878,8 +866,8 @@ const cropOf = (value: { x?: number; y?: number; w?: number; h?: number }) =>
 		? { crop: { x: value.x ?? 0, y: value.y ?? 0, w: value.w ?? 1, h: value.h ?? 1 } }
 		: {};
 function kitPieceFields(ctx: IExecuteFunctions, index: number) {
-	const text = (name: string) => String(ctx.getNodeParameter(name, index, '') || '').trim();
-	const kind = String(ctx.getNodeParameter('kitKind', index, 'prop')),
+	const text = (name: string) => String(fieldValue(ctx, name, index, '') || '').trim();
+	const kind = String(fieldValue(ctx, 'kitKind', index, 'prop')),
 		artistId = locatorValue(ctx, 'kitArtistId', index);
 	if (kind === 'outfit' && !artistId)
 		throw new NodeOperationError(ctx.getNode(), 'An outfit needs its artist', { itemIndex: index });
@@ -896,8 +884,8 @@ function kitPieceFields(ctx: IExecuteFunctions, index: number) {
 			: {}),
 		...(handle ? { handle } : {}),
 		...(description ? { description } : {}),
-		...(ctx.getNodeParameter('kitShared', index, false) ? { shared: true } : {}),
-		...cropOf(ctx.getNodeParameter('kitCrop', index, {}) as Json),
+		...(fieldValue(ctx, 'kitShared', index, false) ? { shared: true } : {}),
+		...cropOf(fieldValue(ctx, 'kitCrop', index, {}) as Json),
 	};
 }
 
@@ -908,18 +896,18 @@ const commaList = (value: unknown) =>
 		.filter(Boolean);
 // A lyric video's look: lyric style, words behind, visual and picture; each left out is the song's draft's.
 function lyricLook(ctx: IExecuteFunctions, index: number) {
-	const lyricStyle = String(ctx.getNodeParameter('lyricStyle', index, '') || '');
-	const behind = String(ctx.getNodeParameter('behind', index, '') || '');
-	const colours = String(ctx.getNodeParameter('colours', index, '') || '');
-	const visual = String(ctx.getNodeParameter('visual', index, '') || '').trim();
+	const lyricStyle = String(fieldValue(ctx, 'lyricStyle', index, '') || '');
+	const behind = String(fieldValue(ctx, 'behind', index, '') || '');
+	const colours = String(fieldValue(ctx, 'colours', index, '') || '');
+	const visual = String(fieldValue(ctx, 'visual', index, '') || '').trim();
 	// 0: the visual's own level over clips.
-	const strength = Number(ctx.getNodeParameter('visualStrength', index, 0) || 0);
-	const picture = String(ctx.getNodeParameter('picture', index, '') || '');
+	const strength = Number(fieldValue(ctx, 'visualStrength', index, 0) || 0);
+	const picture = String(fieldValue(ctx, 'picture', index, '') || '');
 	let background: Json | undefined;
 	if (picture === 'visualizer') background = { kind: 'visualizer' };
 	else if (picture === 'clips') {
-		const moods = commaList(ctx.getNodeParameter('clipMoods', index, '')),
-			folders = commaList(ctx.getNodeParameter('clipFolders', index, ''));
+		const moods = commaList(fieldValue(ctx, 'clipMoods', index, '')),
+			folders = commaList(fieldValue(ctx, 'clipFolders', index, ''));
 		if (!moods.length && !folders.length)
 			throw new NodeOperationError(ctx.getNode(), 'Clips need at least one mood or folder', {
 				itemIndex: index,
@@ -927,18 +915,18 @@ function lyricLook(ctx: IExecuteFunctions, index: number) {
 		background = {
 			kind: 'clips',
 			sources: { ...(moods.length ? { moods } : {}), ...(folders.length ? { folders } : {}) },
-			density: String(ctx.getNodeParameter('cutDensity', index, 'even')),
+			density: String(fieldValue(ctx, 'cutDensity', index, 'even')),
 			transitions: {
-				style: String(ctx.getNodeParameter('transitionStyle', index, 'auto')),
-				amount: Number(ctx.getNodeParameter('transitionAmount', index, 0.5)),
-				feel: Number(ctx.getNodeParameter('transitionFeel', index, 0.5)),
+				style: String(fieldValue(ctx, 'transitionStyle', index, 'auto')),
+				amount: Number(fieldValue(ctx, 'transitionAmount', index, 0.5)),
+				feel: Number(fieldValue(ctx, 'transitionFeel', index, 0.5)),
 			},
-			grade: String(ctx.getNodeParameter('clipGrade', index, 'clean')),
-			grade_amount: Number(ctx.getNodeParameter('clipGradeAmount', index, 1)),
+			grade: String(fieldValue(ctx, 'clipGrade', index, 'clean')),
+			grade_amount: Number(fieldValue(ctx, 'clipGradeAmount', index, 1)),
 			effects: effectsOf(ctx, 'clipEffects', index),
-			shape: String(ctx.getNodeParameter('clipShape', index, 'both')),
-			fill: String(ctx.getNodeParameter('clipFill', index, 'blur')),
-			speed: Number(ctx.getNodeParameter('clipSpeed', index, 1)),
+			shape: String(fieldValue(ctx, 'clipShape', index, 'both')),
+			fill: String(fieldValue(ctx, 'clipFill', index, 'blur')),
+			speed: Number(fieldValue(ctx, 'clipSpeed', index, 1)),
 		};
 	}
 	return {
@@ -961,42 +949,40 @@ function lyricLook(ctx: IExecuteFunctions, index: number) {
 
 // Same request as the app: song, its look (the song's draft, with any part changed), formats, display switches and trim.
 function generationRequest(ctx: IExecuteFunctions, index: number) {
-	const videoType = String(ctx.getNodeParameter('videoType', index, 'lyric-video'));
+	const videoType = String(fieldValue(ctx, 'videoType', index, 'lyric-video'));
 	if (videoType === 'canvas') return canvasRequest(ctx, index);
 	if (videoType === 'music-video') return musicVideoRequest(ctx, index);
 	if (videoType === 'motion-video') return motionVideoRequest(ctx, index);
 	const look = lyricLook(ctx, index);
-	const clipsPicture = String(ctx.getNodeParameter('picture', index, '') || '') === 'clips';
-	const trimStart = Number(ctx.getNodeParameter('trimStart', index, 0) || 0),
-		trimEnd = Number(ctx.getNodeParameter('trimEnd', index, 0) || 0);
-	const headline = String(ctx.getNodeParameter('headline', index, 'default'));
-	const titleCard = String(ctx.getNodeParameter('titleCard', index, 'auto'));
-	const ratios = ctx.getNodeParameter('aspectRatios', index, ['9:16']) as string[];
+	const clipsPicture = String(fieldValue(ctx, 'picture', index, '') || '') === 'clips';
+	const trimStart = Number(fieldValue(ctx, 'trimStart', index, 0) || 0),
+		trimEnd = Number(fieldValue(ctx, 'trimEnd', index, 0) || 0);
+	const headline = String(fieldValue(ctx, 'headline', index, 'default'));
+	const titleCard = String(fieldValue(ctx, 'titleCard', index, 'auto'));
+	const ratios = fieldValue(ctx, 'aspectRatios', index, ['9:16']) as string[];
 	// Clips: which clips land where (0: the first); each further variation draws other clips.
-	const seed = clipsPicture
-		? Math.trunc(Number(ctx.getNodeParameter('clipSeed', index, 0) || 0))
-		: 0;
+	const seed = clipsPicture ? Math.trunc(Number(fieldValue(ctx, 'clipSeed', index, 0) || 0)) : 0;
 	return {
 		type: 'lyric-video',
-		variations: clipsPicture ? Number(ctx.getNodeParameter('variations', index, 1) || 1) : 1,
+		variations: clipsPicture ? Number(fieldValue(ctx, 'variations', index, 1) || 1) : 1,
 		song_id: locatorValue(ctx, 'songId', index),
 		look,
 		aspect_ratios: ratios.length ? ratios : ['9:16'],
 		display: {
-			title: Boolean(ctx.getNodeParameter('showTitle', index, true)),
-			artist: Boolean(ctx.getNodeParameter('showArtist', index, true)),
-			cover: Boolean(ctx.getNodeParameter('showCover', index, true)),
-			lyrics: Boolean(ctx.getNodeParameter('showLyrics', index, true)),
-			badges: Boolean(ctx.getNodeParameter('showBadges', index, true)),
+			title: Boolean(fieldValue(ctx, 'showTitle', index, true)),
+			artist: Boolean(fieldValue(ctx, 'showArtist', index, true)),
+			cover: Boolean(fieldValue(ctx, 'showCover', index, true)),
+			lyrics: Boolean(fieldValue(ctx, 'showLyrics', index, true)),
+			badges: Boolean(fieldValue(ctx, 'showBadges', index, true)),
 			...(headline !== 'default' ? { headline } : {}),
-			...(ctx.getNodeParameter('showClips', index, true) === false ? { clips: false } : {}),
-			...(ctx.getNodeParameter('playSong', index, true) === false ? { song: false } : {}),
-			...(ctx.getNodeParameter('pictureMoves', index, true) === false ? { motion: false } : {}),
+			...(fieldValue(ctx, 'showClips', index, true) === false ? { clips: false } : {}),
+			...(fieldValue(ctx, 'playSong', index, true) === false ? { song: false } : {}),
+			...(fieldValue(ctx, 'pictureMoves', index, true) === false ? { motion: false } : {}),
 			...(titleCard !== 'auto' ? { title_card: titleCard } : {}),
-			...scaleField('cover_scale', Number(ctx.getNodeParameter('coverSize', index, 100))),
-			...scaleField('text_scale', Number(ctx.getNodeParameter('textSize', index, 100))),
-			...scaleField('artist_scale', Number(ctx.getNodeParameter('artistSize', index, 100))),
-			...scaleField('spacing_scale', Number(ctx.getNodeParameter('spacing', index, 100))),
+			...scaleField('cover_scale', Number(fieldValue(ctx, 'coverSize', index, 100))),
+			...scaleField('text_scale', Number(fieldValue(ctx, 'textSize', index, 100))),
+			...scaleField('artist_scale', Number(fieldValue(ctx, 'artistSize', index, 100))),
+			...scaleField('spacing_scale', Number(fieldValue(ctx, 'spacing', index, 100))),
 		},
 		...(trimEnd > 0 ? { trim: { start_seconds: trimStart, end_seconds: trimEnd } } : {}),
 		...(seed > 0 ? { edit: { seed } } : {}),
@@ -1006,12 +992,12 @@ function generationRequest(ctx: IExecuteFunctions, index: number) {
 // One shot and its note, as before; with More Shots, every shot with its own note in one revision (shots).
 function revisionRequest(ctx: IExecuteFunctions, index: number) {
 	const first = {
-		shot: Number(ctx.getNodeParameter('revisedShot', index, 1)),
-		note: String(ctx.getNodeParameter('revisionNote', index, '')).trim(),
+		shot: Number(fieldValue(ctx, 'revisedShot', index, 1)),
+		note: String(fieldValue(ctx, 'revisionNote', index, '')).trim(),
 	};
 	const more = (
 		(
-			ctx.getNodeParameter('moreRevisedShots', index, {}) as {
+			fieldValue(ctx, 'moreRevisedShots', index, {}) as {
 				shot?: Array<{ shot: number; note?: string }>;
 			}
 		).shot ?? []
@@ -4062,7 +4048,7 @@ const operationFields: INodeProperties[] = [
 		noDataExpression: true,
 		default: 'video',
 		options: RESOURCES.map(({ name, value }) => ({ name, value })),
-		displayOptions: { show: { '@version': [2] } },
+		displayOptions: { show: { '@version': [2, 3] } },
 	},
 	...RESOURCES.map((r) => ({
 		displayName: 'Operation',
@@ -4071,8 +4057,3328 @@ const operationFields: INodeProperties[] = [
 		noDataExpression: true,
 		default: r.operations[0]!,
 		options: OPERATIONS.filter((o) => r.operations.includes(o.value)).sort(byName),
-		displayOptions: { show: { resource: [r.value], '@version': [2] } },
+		displayOptions: { show: { resource: [r.value], '@version': [2, 3] } },
 	})),
+];
+// Every field, as versions 1 and 2 show them; version 3 groups the optional ones (additionalFields.ts).
+const flatFields: INodeProperties[] = [
+	...generationFields.map(shownWith({ operation: ['quote', 'create'] })),
+	locator('Song', 'songId', 'searchReadySongs', 'a song', {
+		required: true,
+		description:
+			'An analyzed song (status ready); its artist performs the video and needs their character (Start Character)',
+		displayOptions: {
+			show: { operation: ['planMusicVideo', 'castMusicVideo', 'writeMusicVideoIdeas'] },
+		},
+	}),
+	...musicBriefFields
+		.filter((f) => f.name !== 'musicIdeasId' && f.name !== 'musicIdeaIndex')
+		.map(shownWith({ operation: ['planMusicVideo', 'castMusicVideo', 'writeMusicVideoIdeas'] })),
+	...musicBriefFields
+		.filter((f) => f.name === 'musicIdeasId' || f.name === 'musicIdeaIndex')
+		.map(shownWith({ operation: ['planMusicVideo', 'castMusicVideo'] })),
+	{
+		displayName: 'Ideas',
+		name: 'musicIdeasCount',
+		type: 'options',
+		default: 1,
+		options: [
+			{ name: 'One', value: 1 },
+			{ name: 'Two', value: 2 },
+			{ name: 'Three', value: 3 },
+		],
+		description:
+			'How many ideas to write. Each one is different from the others and from every idea already written for the song.',
+		displayOptions: { show: { operation: ['writeMusicVideoIdeas'] } },
+	},
+	{
+		displayName: 'Credits',
+		name: 'musicIdeasCredits',
+		type: 'number',
+		typeOptions: { minValue: 0, numberPrecision: 0 },
+		default: 0,
+		required: true,
+		description:
+			'The price of that many ideas (List Music Video Ideas: price.counts; price.credits for one). Another price is refused with the current one. Charged once written, nothing if it fails',
+		displayOptions: { show: { operation: ['writeMusicVideoIdeas'] } },
+	},
+	{
+		displayName: 'Wait for the Ideas',
+		name: 'musicIdeasWait',
+		type: 'boolean',
+		default: true,
+		description:
+			'Whether to wait the minute it takes. Off: the answer is the ideas being written; read them with Get Music Video Ideas until their status is ready.',
+		displayOptions: { show: { operation: ['writeMusicVideoIdeas'] } },
+	},
+	{
+		displayName: 'Ideas ID',
+		name: 'ideasId',
+		type: 'string',
+		default: '',
+		required: true,
+		placeholder: 'mvideas_…',
+		description: 'The ideas written together (ideas_id)',
+		displayOptions: { show: { operation: ['getMusicVideoIdeas', 'deleteMusicVideoIdea'] } },
+	},
+	{
+		displayName: 'Idea',
+		name: 'ideaIndex',
+		type: 'number',
+		typeOptions: { minValue: 1, maxValue: 3, numberPrecision: 0 },
+		default: 1,
+		required: true,
+		description: 'Which of them (ideas[].index)',
+		displayOptions: { show: { operation: ['deleteMusicVideoIdea'] } },
+	},
+	{
+		displayName: 'Credits',
+		name: 'musicPlanCredits',
+		type: 'number',
+		typeOptions: { minValue: 0, numberPrecision: 0 },
+		default: 0,
+		required: true,
+		description:
+			'The price of writing the storyboard (List Music Video Drafts: price.credits, for the same model and part of the song): its direction and one picture a shot; a rewrite costs the same. Another price is refused with the current one. Charged once it is written, only the pictures drawn; nothing if it fails',
+		displayOptions: { show: { operation: ['planMusicVideo'] } },
+	},
+	{
+		displayName: 'Wait for the Storyboard',
+		name: 'musicWait',
+		type: 'boolean',
+		default: true,
+		description:
+			'Whether to wait the minute or more it takes. Off: the answer is the storyboard being written; read it with Get Music Video Plan Being Written until its status is ready.',
+		displayOptions: { show: { operation: ['planMusicVideo'] } },
+	},
+	{
+		displayName: 'Revise',
+		name: 'musicRevise',
+		type: 'collection',
+		placeholder: 'Add Revision',
+		default: {},
+		displayOptions: { show: { operation: ['planMusicVideo'] } },
+		description:
+			"Rewrite an earlier plan of this song with a note (the next draft). It keeps that plan's brief: only the fields you set here (left at their defaults, they aren't sent) change it.",
+		options: [
+			{
+				displayName: 'Plan ID',
+				name: 'planId',
+				type: 'string',
+				default: '',
+				placeholder: 'plan_…',
+				description: 'The plan to rewrite',
+			},
+			{
+				displayName: 'Note',
+				name: 'note',
+				type: 'string',
+				typeOptions: { rows: 3 },
+				default: '',
+				description: 'What to change, up to 1000 characters',
+			},
+		],
+	},
+	locator('Song', 'songId', 'searchReadySongs', 'a song', {
+		required: true,
+		description: 'An analyzed song (status ready)',
+		displayOptions: { show: { operation: ['writeMotionVideoIdeas'] } },
+	}),
+	{
+		displayName: 'Direction',
+		name: 'motionDirection',
+		type: 'string',
+		typeOptions: { rows: 3 },
+		default: '',
+		placeholder: 'Neon rain over an empty city; the chorus lifts us above it',
+		description:
+			'Optional, in your words: a world, a feeling, an image, colours, what must happen on a line',
+		displayOptions: { show: { operation: ['writeMotionVideoIdeas'] } },
+	},
+	{
+		displayName: 'Kind',
+		name: 'motionKind',
+		type: 'options',
+		default: '',
+		options: [
+			{ name: "Director's Choice", value: '', description: 'The director picks one for each idea' },
+			...MOTION_VIDEO_KINDS,
+		],
+		displayOptions: { show: { operation: ['writeMotionVideoIdeas'] } },
+	},
+	{
+		displayName: 'Outro',
+		name: 'motionOutro',
+		type: 'multiOptions',
+		default: [],
+		description:
+			'End on a release card after the last shot (the song plays on under it), showing these (none: no outro). Free.',
+		options: OUTRO_SHOWS,
+		displayOptions: { show: { operation: ['writeMotionVideoIdeas'] } },
+	},
+	{
+		displayName: 'Visual Style',
+		name: 'motionStyle',
+		type: 'options',
+		default: '',
+		options: [
+			{ name: "Director's Choice", value: '', description: 'The director picks one for each idea' },
+			...MUSIC_VIDEO_STYLES,
+		],
+		displayOptions: { show: { operation: ['writeMotionVideoIdeas'] } },
+	},
+	{
+		displayName: 'Artist On Screen',
+		name: 'motionArtistOnScreen',
+		type: 'options',
+		default: '',
+		displayOptions: { show: { operation: ['writeMotionVideoIdeas'] } },
+		description:
+			"Whether the song's artist is in every idea, drawn from their character sheet (they need one), or in none",
+		options: [
+			{ name: 'Director Decides', value: '', description: 'Idea by idea' },
+			{ name: 'On Screen', value: 'on', description: 'In every idea' },
+			{
+				name: 'Off Screen',
+				value: 'off',
+				description: 'In none: the people below as drawn figures, or nobody',
+			},
+		],
+	},
+	{
+		displayName: 'Cast',
+		name: 'motionCastMode',
+		type: 'options',
+		default: '',
+		displayOptions: { show: { operation: ['writeMotionVideoIdeas'] } },
+		description:
+			"Who the ideas cast besides the artist. List Motion Video Drafts: story_people suggests who the song's story names.",
+		options: [
+			{
+				name: 'Director Casts the Story',
+				value: '',
+				description: "The director casts the people of the song's story",
+			},
+			{
+				name: 'Exactly These People',
+				value: 'exact',
+				description: 'All three ideas cast exactly the people below (none: nobody else)',
+			},
+		],
+	},
+	{
+		displayName: 'People',
+		name: 'motionCast',
+		type: 'fixedCollection',
+		typeOptions: { multipleValues: true, maxValue: MOTION_VIDEO_CAST_MAX },
+		default: {},
+		placeholder: 'Add a person',
+		displayOptions: { show: { operation: ['writeMotionVideoIdeas'], motionCastMode: ['exact'] } },
+		description: `Up to ${MOTION_VIDEO_CAST_MAX} people of the song's story, each described by a look or played by one of your saved characters`,
+		options: [
+			{
+				name: 'person',
+				displayName: 'Person',
+				values: [
+					{
+						displayName: 'Who',
+						name: 'who',
+						type: 'string',
+						default: '',
+						placeholder: 'her dad',
+						description: "Who they are in the song's story",
+					},
+					{
+						displayName: 'Look',
+						name: 'look',
+						type: 'string',
+						default: '',
+						placeholder: 'Sixties, grey beard, flannel shirt, work boots',
+						description:
+							'Optional, 10–240 characters: age, skin, hair, build, what they wear. Empty: the director writes it.',
+					},
+					{
+						displayName: 'Character Handle',
+						name: 'character',
+						type: 'string',
+						default: '',
+						placeholder: 'mia-torres',
+						description:
+							'Optional: one of your saved characters (List Characters) plays them, drawn from their sheet instead of a look',
+					},
+				],
+			},
+		],
+	},
+	{
+		displayName: 'Format',
+		name: 'motionAspectRatio',
+		type: 'options',
+		options: MOTION_FORMATS,
+		default: '16:9',
+		description: "The format its pictures are drawn in, and the video's unless others are chosen",
+		displayOptions: { show: { operation: ['writeMotionVideoIdeas'] } },
+	},
+	{
+		displayName: 'Length',
+		name: 'motionLength',
+		type: 'options',
+		default: 'whole',
+		options: [
+			{ name: 'Whole Song', value: 'whole' },
+			{ name: 'A Section', value: 'section', description: '8 seconds to 10 minutes of the song' },
+		],
+		displayOptions: { show: { operation: ['writeMotionVideoIdeas'] } },
+	},
+	{
+		displayName: 'Section Start (Seconds)',
+		name: 'motionStart',
+		type: 'number',
+		typeOptions: { minValue: 0, numberPrecision: 1 },
+		default: 0,
+		displayOptions: { show: { operation: ['writeMotionVideoIdeas'], motionLength: ['section'] } },
+	},
+	{
+		displayName: 'Section End (Seconds)',
+		name: 'motionEnd',
+		type: 'number',
+		typeOptions: { minValue: 0, numberPrecision: 1 },
+		default: 60,
+		displayOptions: { show: { operation: ['writeMotionVideoIdeas'], motionLength: ['section'] } },
+	},
+	{
+		displayName: 'Ideas',
+		name: 'motionIdeasCount',
+		type: 'options',
+		default: 1,
+		options: [
+			{ name: 'One', value: 1 },
+			{ name: 'Two', value: 2 },
+			{ name: 'Three', value: 3 },
+		],
+		description:
+			'How many ideas to write. Each one is different from the others and from every idea already written for the song.',
+		displayOptions: { show: { operation: ['writeMotionVideoIdeas'] } },
+	},
+	{
+		displayName: 'Credits',
+		name: 'motionIdeasCredits',
+		type: 'number',
+		typeOptions: { minValue: 0, numberPrecision: 0 },
+		default: 0,
+		required: true,
+		description:
+			'The price of that many ideas (List Motion Video Drafts: price.counts; price.credits for one). Another price is refused with the current one. The most it can cost: charged what its AI calls really cost, nothing if it fails',
+		displayOptions: { show: { operation: ['writeMotionVideoIdeas'] } },
+	},
+	{
+		displayName: 'Revise',
+		name: 'motionRevise',
+		type: 'collection',
+		placeholder: 'Add Revision',
+		default: {},
+		displayOptions: { show: { operation: ['writeMotionVideoIdeas'] } },
+		description:
+			"More ideas following an earlier plan of this song, with what to change. It keeps that plan's brief: only the fields set here change it.",
+		options: [
+			{
+				displayName: 'Plan ID',
+				name: 'planId',
+				type: 'string',
+				default: '',
+				placeholder: 'mplan_…',
+				description: 'The plan to write more ideas for',
+			},
+			{
+				displayName: 'Note',
+				name: 'note',
+				type: 'string',
+				typeOptions: { rows: 3 },
+				default: '',
+				description: 'What to change, up to 1000 characters',
+			},
+		],
+	},
+	{
+		displayName: 'Motion Video Plan ID',
+		name: 'motionPlanId',
+		type: 'string',
+		default: '',
+		required: true,
+		placeholder: 'mplan_…',
+		displayOptions: {
+			show: {
+				operation: [
+					'castMotionVideo',
+					'getMotionVideoPlan',
+					'writeMotionVideoScore',
+					'writeMotionVideoBoard',
+					'setMotionVideoShotPicture',
+					'editMotionVideo',
+					'drawMotionVideo',
+					'reviseMotionVideoShot',
+					'getMotionVideoPreview',
+					'deleteMotionVideoIdea',
+					'listMotionVideoVersions',
+					'deleteMotionVideoVersion',
+				],
+			},
+		},
+	},
+	{
+		displayName: 'Motion Video Version ID',
+		name: 'motionVersionId',
+		type: 'string',
+		default: '',
+		required: true,
+		placeholder: 'mplan_…',
+		description:
+			'The version to delete (versions[].ID, from List Motion Video Storyboard Versions)',
+		displayOptions: { show: { operation: ['deleteMotionVideoVersion'] } },
+	},
+	{
+		displayName: 'Shot',
+		name: 'motionShot',
+		type: 'number',
+		typeOptions: { minValue: 1, numberPrecision: 0 },
+		default: 1,
+		required: true,
+		description: 'Which shot of its score (score.shots[].index)',
+		displayOptions: { show: { operation: ['reviseMotionVideoShot', 'setMotionVideoShotPicture'] } },
+	},
+	{
+		displayName: 'Picture',
+		name: 'motionShotPicture',
+		type: 'string',
+		default: '',
+		required: true,
+		placeholder: 'p2',
+		description:
+			"One of the plan's pictures, by its ID in pictures: p1… the idea's, k1… the artist's kit pictures",
+		displayOptions: { show: { operation: ['setMotionVideoShotPicture'] } },
+	},
+	{
+		displayName: 'Edit (JSON)',
+		name: 'motionEdit',
+		type: 'json',
+		default: '{\n  "shots": [],\n  "look": {},\n  "lyrics": null\n}',
+		required: true,
+		description:
+			'The whole edit: shots, look and lyrics, as score holds them in Get Motion Video Preview, with what changed. Lyrics null or left out: no captions. Card: the release card it ends on (null: none; left out: as it is).',
+		displayOptions: { show: { operation: ['editMotionVideo'] } },
+	},
+	{
+		displayName: 'Edited From',
+		name: 'motionEditAt',
+		type: 'string',
+		default: '',
+		placeholder: '2026-12-02T15:04:05.000Z',
+		description:
+			"Optional: the plan's updated_at the edit was made from (Get Motion Video Plan). When the draft changed since, nothing is saved.",
+		displayOptions: { show: { operation: ['editMotionVideo'] } },
+	},
+	{
+		displayName: 'New Picture',
+		name: 'motionShotNewPicture',
+		type: 'boolean',
+		default: false,
+		description:
+			'Whether the note describes a new picture for that shot (only on a storyboard not drawn yet; drawn with the others)',
+		displayOptions: { show: { operation: ['reviseMotionVideoShot'] } },
+	},
+	{
+		displayName: 'Note',
+		name: 'motionShotNote',
+		type: 'string',
+		typeOptions: { rows: 2 },
+		default: '',
+		required: true,
+		placeholder: 'Slower, and let the city lights blur as the chorus opens',
+		description:
+			"What should change in that shot, in your words, up to 300 characters. When the director can't change it and keep it on the music, nothing is charged: say it another way.",
+		displayOptions: { show: { operation: ['reviseMotionVideoShot'] } },
+	},
+	{
+		displayName: 'Credits',
+		name: 'motionShotCredits',
+		type: 'number',
+		typeOptions: { minValue: 0, numberPrecision: 0 },
+		default: 0,
+		required: true,
+		description:
+			'The price of a change (Get Motion Video Plan: revise_credits). Another price is refused with the current one. The most it can cost: charged what its AI calls really cost, nothing if it fails',
+		displayOptions: { show: { operation: ['reviseMotionVideoShot'] } },
+	},
+	{
+		displayName: 'Idea',
+		name: 'motionIdea',
+		type: 'number',
+		typeOptions: { minValue: 1, maxValue: 3, numberPrecision: 0 },
+		default: 1,
+		required: true,
+		description:
+			"Which of the plan's ideas (ideas[].index; from List Motion Video Drafts, an idea's index with its plan_id as the plan)",
+		displayOptions: {
+			show: {
+				operation: [
+					'castMotionVideo',
+					'writeMotionVideoScore',
+					'writeMotionVideoBoard',
+					'deleteMotionVideoIdea',
+				],
+			},
+		},
+	},
+	{
+		displayName: 'Credits',
+		name: 'motionScoreCredits',
+		type: 'number',
+		typeOptions: { minValue: 0, numberPrecision: 0 },
+		default: 0,
+		required: true,
+		description:
+			"That idea's price (Get Motion Video Plan: ideas[].score_credits). Another price is refused with the current one. The most it can cost: charged what its AI calls really cost, nothing if it fails",
+		displayOptions: { show: { operation: ['writeMotionVideoScore'] } },
+	},
+	{
+		displayName: 'Credits',
+		name: 'motionBoardCredits',
+		type: 'number',
+		typeOptions: { minValue: 0, numberPrecision: 0 },
+		default: 0,
+		required: true,
+		description:
+			"That idea's storyboard price (Get Motion Video Plan: ideas[].board_credits). Another price is refused with the current one. The most it can cost: charged what its AI calls really cost, nothing if it fails",
+		displayOptions: { show: { operation: ['writeMotionVideoBoard'] } },
+	},
+	{
+		displayName: 'Change',
+		name: 'motionBoardNote',
+		type: 'string',
+		typeOptions: { rows: 2 },
+		default: '',
+		placeholder: 'More variety in the chorus',
+		description:
+			'Optional: write the whole storyboard again with this change, in your words, on a new draft (use its ID)',
+		displayOptions: { show: { operation: ['writeMotionVideoBoard'] } },
+	},
+	{
+		displayName: 'Credits',
+		name: 'motionDrawCredits',
+		type: 'number',
+		typeOptions: { minValue: 0, numberPrecision: 0 },
+		default: 0,
+		required: true,
+		description:
+			"The plan's draw price (Get Motion Video Plan: draw_credits). Another price is refused with the current one. The most it can cost: charged what its AI calls really cost, nothing if it fails",
+		displayOptions: { show: { operation: ['drawMotionVideo'] } },
+	},
+	{
+		displayName: 'Wait Until Written',
+		name: 'motionWait',
+		type: 'boolean',
+		default: true,
+		description:
+			'Whether to wait the minutes it takes. Off: the answer is the plan being written; read it with Get Motion Video Plan until its status is ready.',
+		displayOptions: {
+			show: {
+				operation: [
+					'writeMotionVideoIdeas',
+					'writeMotionVideoScore',
+					'writeMotionVideoBoard',
+					'drawMotionVideo',
+					'reviseMotionVideoShot',
+				],
+			},
+		},
+	},
+	{
+		displayName: 'Price For',
+		name: 'draftsPriceFor',
+		type: 'collection',
+		placeholder: 'Add Field',
+		default: {},
+		displayOptions: { show: { operation: ['listMusicVideoDrafts'] } },
+		description:
+			'The storyboard the price is for: its model, kind and part of the song (the default model, Performance and the whole song when left out)',
+		options: [
+			{
+				displayName: 'Category',
+				name: 'category',
+				type: 'options',
+				options: MUSIC_VIDEO_CATEGORIES,
+				default: 'performance',
+				description: 'The kind of video: its pace sets how many shots a viewer sees',
+			},
+			{
+				displayName: 'Model',
+				name: 'model',
+				type: 'options',
+				options: MUSIC_VIDEO_MODELS,
+				default: 'one-take',
+				description: 'The model the storyboard is for; it sets how many shots are priced',
+			},
+			{
+				displayName: 'Start (Seconds)',
+				name: 'startSeconds',
+				type: 'number',
+				typeOptions: { minValue: 0 },
+				default: 0,
+				description: 'With End: where the part of the song starts',
+			},
+			{
+				displayName: 'End (Seconds)',
+				name: 'endSeconds',
+				type: 'number',
+				typeOptions: { minValue: 0 },
+				default: 0,
+				description: 'Where it ends; 0: the whole song',
+			},
+		],
+	},
+	{
+		displayName: 'Write ID',
+		name: 'writeId',
+		type: 'string',
+		default: '',
+		required: true,
+		placeholder: 'write_…',
+		description: 'The storyboard being written, from Plan Music Video with Wait off',
+		displayOptions: { show: { operation: ['getMusicVideoPlanWrite'] } },
+	},
+	{
+		displayName: 'Plan ID',
+		name: 'planId',
+		type: 'string',
+		default: '',
+		required: true,
+		placeholder: 'plan_…',
+		displayOptions: {
+			show: {
+				operation: [
+					'getMusicVideoPlan',
+					'getMusicVideoStoryboard',
+					'deleteMusicVideoPlan',
+					'swapMusicVideoPlace',
+					'listMusicVideoFrames',
+					'checkMusicVideoModel',
+					'switchMusicVideoModel',
+					'listMusicVideoPictures',
+					'drawMusicVideoPictures',
+					'dropMusicVideoAngle',
+					'listMusicVideoVersions',
+					'deleteMusicVideoVersion',
+				],
+			},
+		},
+	},
+	{
+		displayName: 'Version ID',
+		name: 'versionId',
+		type: 'string',
+		default: '',
+		required: true,
+		placeholder: 'plan_…',
+		description: 'The version to delete (versions[].ID)',
+		displayOptions: { show: { operation: ['deleteMusicVideoVersion'] } },
+	},
+	{
+		displayName: 'Model',
+		name: 'switchModel',
+		type: 'options',
+		options: MUSIC_VIDEO_MODELS,
+		default: 'seedance-2-5',
+		required: true,
+		description: 'The model to keep the storyboard with',
+		displayOptions: { show: { operation: ['checkMusicVideoModel', 'switchMusicVideoModel'] } },
+	},
+	{
+		displayName: 'Angle',
+		name: 'anglePlace',
+		type: 'number',
+		typeOptions: { minValue: 1, numberPrecision: 0 },
+		default: 1,
+		required: true,
+		description: "The angle's number in the plan (places[].index)",
+		displayOptions: { show: { operation: ['dropMusicVideoAngle'] } },
+	},
+	{
+		displayName: 'Pictures',
+		name: 'planPictures',
+		type: 'string',
+		default: '',
+		placeholder: 'place:3, outfit:1, prop:2',
+		description:
+			'The pictures to draw (pictures[].key from List Storyboard Pictures), comma-separated; empty: every one not drawn yet',
+		displayOptions: { show: { operation: ['drawMusicVideoPictures'] } },
+	},
+	{
+		displayName: 'Draw Again',
+		name: 'picturesRedraw',
+		type: 'boolean',
+		default: false,
+		description: 'Whether to draw the pictures named again (paid again)',
+		displayOptions: { show: { operation: ['drawMusicVideoPictures'] } },
+	},
+	{
+		displayName: 'Draw Them',
+		name: 'picturesConfirm',
+		type: 'boolean',
+		default: false,
+		description: 'Whether to draw them now (spends credits); off, only the price is returned',
+		displayOptions: { show: { operation: ['drawMusicVideoPictures'] } },
+	},
+	{
+		displayName: 'Credits',
+		name: 'picturesCredits',
+		type: 'number',
+		typeOptions: { minValue: 0, numberPrecision: 0 },
+		default: 0,
+		description: 'The price shown (credits); another price is refused with the current one',
+		displayOptions: { show: { operation: ['drawMusicVideoPictures'], picturesConfirm: [true] } },
+	},
+	{
+		displayName: 'Place',
+		name: 'place',
+		type: 'number',
+		typeOptions: { minValue: 1, numberPrecision: 0 },
+		default: 1,
+		required: true,
+		description: "The place's number in the plan (places[].index)",
+		displayOptions: { show: { operation: ['swapMusicVideoPlace'] } },
+	},
+	{
+		displayName: 'Stock Photo ID',
+		name: 'stockId',
+		type: 'string',
+		default: '',
+		required: true,
+		description: 'A stock photo of the same kind of place, with no people (Search Stock)',
+		displayOptions: { show: { operation: ['swapMusicVideoPlace'] } },
+	},
+	{
+		displayName: 'Quote ID',
+		name: 'quoteId',
+		type: 'string',
+		default: '',
+		required: true,
+		displayOptions: { show: { operation: ['create'] } },
+		description: 'The quote_id returned by Quote Video with the same inputs',
+	},
+	{
+		displayName: 'Delete',
+		name: 'draftScope',
+		type: 'options',
+		options: [
+			{ name: 'One Draft', value: 'one' },
+			{
+				name: 'All Drafts',
+				value: 'all',
+				description: 'Every draft of yours in the workspace, narrowed below',
+			},
+		],
+		default: 'one',
+		displayOptions: { show: { operation: ['deleteVideoDrafts'] } },
+	},
+	{
+		displayName: 'Draft ID',
+		name: 'draftId',
+		type: 'string',
+		default: '',
+		required: true,
+		description: 'From List Video Drafts',
+		displayOptions: { show: { operation: ['deleteVideoDrafts'], draftScope: ['one'] } },
+	},
+	{
+		displayName: 'Only Song ID',
+		name: 'draftSongId',
+		type: 'string',
+		default: '',
+		description: "Only this song's drafts (left empty: every song)",
+		displayOptions: { show: { operation: ['deleteVideoDrafts'], draftScope: ['all'] } },
+	},
+	{
+		displayName: 'Only Kind',
+		name: 'draftType',
+		type: 'options',
+		options: [
+			{ name: 'Canvas', value: 'canvas' },
+			{ name: 'Every Kind', value: '' },
+			{ name: 'Lyric Video', value: 'lyric-video' },
+			{ name: 'Motion Video', value: 'motion-video' },
+			{ name: 'Music Video', value: 'music-video' },
+		],
+		default: '',
+		displayOptions: { show: { operation: ['deleteVideoDrafts'], draftScope: ['all'] } },
+	},
+	{
+		displayName: 'Video ID',
+		name: 'videoId',
+		type: 'string',
+		default: '',
+		required: true,
+		displayOptions: {
+			show: {
+				operation: [
+					'get',
+					'cancel',
+					'retry',
+					'unmark',
+					'deleteVideo',
+					'reviseMusicVideoShot',
+					'priceMusicVideoRevision',
+					'getMusicVideoEdit',
+					'editMusicVideo',
+					'saveMusicVideoLook',
+					'shareVideo',
+					'unshareVideo',
+				],
+			},
+		},
+	},
+	{
+		displayName: 'I Have the Right to Show the People in It Publicly',
+		name: 'shareRightsConfirmed',
+		type: 'boolean',
+		default: false,
+		description:
+			'Whether the person confirmed they have the right to show the artist and everyone in it publicly; a music video is refused without it',
+		displayOptions: { show: { operation: ['shareVideo'] } },
+	},
+	{
+		displayName: 'Kinetune May Post It on Its Socials',
+		name: 'shareSocials',
+		type: 'boolean',
+		default: false,
+		description:
+			'Whether the person also lets Kinetune post it on TikTok, Instagram, YouTube and X, crediting them',
+		displayOptions: { show: { operation: ['shareVideo'] } },
+	},
+	{
+		displayName: 'Credit Handle',
+		name: 'shareCreditHandle',
+		type: 'string',
+		default: '',
+		placeholder: '@yourhandle',
+		description:
+			'The @handle to credit on the socials (letters, digits, dots and underscores, up to 30)',
+		displayOptions: { show: { operation: ['shareVideo'], shareSocials: [true] } },
+	},
+	{
+		displayName: 'Music Video Look ID',
+		name: 'musicVideoLookId',
+		type: 'string',
+		default: '',
+		required: true,
+		placeholder: 'mvlook_…',
+		displayOptions: { show: { operation: ['getMusicVideoLook', 'deleteMusicVideoLook'] } },
+	},
+	{
+		displayName: 'Which Looks',
+		name: 'musicVideoLookScope',
+		type: 'options',
+		default: 'all',
+		options: [
+			{ name: 'All', value: 'all' },
+			{ name: 'Community', value: 'community' },
+			{ name: 'Mine', value: 'mine' },
+		],
+		displayOptions: { show: { operation: ['listMusicVideoLooks'] } },
+	},
+	{
+		displayName: 'Edit (JSON)',
+		name: 'musicEdit',
+		type: 'json',
+		default: '{\n  "cuts": []\n}',
+		required: true,
+		description:
+			'The whole edit, as edit in Get Music Video Edit, with what changed: cuts, look, trim, card and fade. In a cut, plays {from, to} keeps that part of its shot, slowed to fill the cut.',
+		displayOptions: { show: { operation: ['editMusicVideo'] } },
+	},
+	{
+		displayName: 'Edited From',
+		name: 'musicEditAt',
+		type: 'string',
+		default: '',
+		placeholder: '2026-12-02T15:04:05.000Z',
+		description:
+			'Optional: the updated_at the edit was read with (Get Music Video Edit). When it changed since, nothing is saved.',
+		displayOptions: { show: { operation: ['editMusicVideo'] } },
+	},
+	{
+		displayName: 'Shot',
+		name: 'revisedShot',
+		type: 'number',
+		default: 1,
+		typeOptions: { minValue: 1 },
+		required: true,
+		description: "The shot to change (its index in the video's shots)",
+		displayOptions: { show: { operation: ['reviseMusicVideoShot'] } },
+	},
+	{
+		displayName: 'Note',
+		name: 'revisionNote',
+		type: 'string',
+		typeOptions: { rows: 3 },
+		default: '',
+		required: true,
+		description: "What should change, in the artist's words",
+		displayOptions: { show: { operation: ['reviseMusicVideoShot'] } },
+	},
+	{
+		displayName: 'More Shots',
+		name: 'moreRevisedShots',
+		type: 'fixedCollection',
+		typeOptions: { multipleValues: true },
+		default: {},
+		placeholder: 'Add a shot',
+		description:
+			'Optional: more shots to change in the same revision, each with its own note (up to 12 shots in all, each once): one plan, one new version',
+		displayOptions: { show: { operation: ['reviseMusicVideoShot'] } },
+		options: [
+			{
+				name: 'shot',
+				displayName: 'Shot',
+				values: [
+					{
+						displayName: 'Shot',
+						name: 'shot',
+						type: 'number',
+						default: 1,
+						typeOptions: { minValue: 1, numberPrecision: 0 },
+						description: "The shot to change (its index in the video's shots)",
+					},
+					{
+						displayName: 'Note',
+						name: 'note',
+						type: 'string',
+						typeOptions: { rows: 2 },
+						default: '',
+						description: "What should change, in the artist's words",
+					},
+				],
+			},
+		],
+	},
+	locator('Song', 'listSongId', 'searchSongs', 'a song', {
+		description: "Only this song's videos; leave empty for all",
+		displayOptions: { show: { operation: ['listVideos'] } },
+	}),
+	locator('Except Song', 'listExceptSongId', 'searchSongs', 'a song', {
+		description:
+			"Every song's videos but this one's (a lyric video's music videos of other songs); leave empty for all",
+		displayOptions: { show: { operation: ['listVideos'] } },
+	}),
+	{
+		displayName: 'Type',
+		name: 'listType',
+		type: 'options',
+		options: [
+			{ name: 'Any', value: '' },
+			{ name: 'Canvas (Spotify)', value: 'canvas' },
+			{ name: 'Lyric Video', value: 'lyric-video' },
+			{ name: 'Motion Video', value: 'motion-video' },
+			{ name: 'Music Video', value: 'music-video' },
+		],
+		default: '',
+		displayOptions: { show: { operation: ['listVideos'] } },
+	},
+	locator('Artist', 'listArtistId', 'searchArtists', 'an artist', {
+		description: "Only videos of this artist's songs; leave empty for all",
+		displayOptions: { show: { operation: ['listVideos'] } },
+	}),
+	{
+		displayName: 'Search',
+		name: 'search',
+		type: 'string',
+		default: '',
+		placeholder: 'Song, artist or Look',
+		description: 'Only videos whose song title, artist name, Look name or ID contains this',
+		displayOptions: { show: { operation: ['listVideos'] } },
+	},
+	{
+		displayName: 'Status',
+		name: 'listStatus',
+		type: 'options',
+		options: [
+			{ name: 'Any', value: '' },
+			{ name: 'Cancelled', value: 'cancelled' },
+			{ name: 'Delivered', value: 'completed' },
+			{ name: 'Failed', value: 'failed' },
+			{ name: 'In Production', value: 'processing' },
+			{ name: 'Queued', value: 'queued' },
+		],
+		default: '',
+		displayOptions: { show: { operation: ['listVideos'] } },
+	},
+	{
+		displayName: 'In Clip Folder',
+		name: 'listInFolder',
+		type: 'string',
+		default: '',
+		placeholder: 'folder_…',
+		description:
+			'A clip folder ID: each music video says In Folder, whether it is already cut into it (Import Clips: Your Music Video)',
+		displayOptions: { show: { operation: ['listVideos'] } },
+	},
+	{
+		displayName: 'Quote ID',
+		name: 'listQuoteId',
+		type: 'string',
+		default: '',
+		description: 'Only the videos this quote made (none until it is used)',
+		displayOptions: { show: { operation: ['listVideos'] } },
+	},
+	{
+		displayName: 'Limit',
+		name: 'listLimit',
+		type: 'number',
+		typeOptions: { minValue: 1, maxValue: 100 },
+		default: 50,
+		displayOptions: { show: { operation: ['listVideos'] } },
+	},
+	{
+		displayName: 'Cursor',
+		name: 'listCursor',
+		type: 'string',
+		default: '',
+		description: 'Next_cursor from the previous page; leave empty for the first page',
+		displayOptions: { show: { operation: ['listVideos'] } },
+	},
+	{
+		displayName: 'New Name',
+		name: 'newName',
+		type: 'string',
+		default: '',
+		required: true,
+		displayOptions: { show: { operation: ['renameArtist', 'renameSong'] } },
+	},
+	{
+		displayName: 'Workspace Name',
+		name: 'organizationName',
+		type: 'string',
+		default: '',
+		required: true,
+		placeholder: 'Night Shift Records',
+		description:
+			'2 to 80 characters. The key keeps acting for its own workspace: choose a plan in the new one and create an API key there to work in it.',
+		displayOptions: { show: { operation: ['createOrganization'] } },
+	},
+	{
+		displayName: 'Workspace Type',
+		name: 'organizationType',
+		type: 'options',
+		options: [
+			{ name: 'Artist (One Artist and Its Songs)', value: 'artist' },
+			{ name: 'Label or Team (a Roster of Artists)', value: 'label' },
+			{ name: 'Creator (Projects, a Performer Optional)', value: 'creator' },
+		],
+		default: 'label',
+		displayOptions: { show: { operation: ['createOrganization'] } },
+	},
+	{
+		displayName: 'New Name',
+		name: 'organizationNewName',
+		type: 'string',
+		default: '',
+		description: 'Leave empty to keep the name',
+		displayOptions: { show: { operation: ['updateOrganization'] } },
+	},
+	{
+		displayName: 'Type',
+		name: 'organizationNewType',
+		type: 'options',
+		options: [
+			{ name: 'Keep', value: '' },
+			{ name: 'Artist', value: 'artist' },
+			{ name: 'Label', value: 'label' },
+			{ name: 'Creator', value: 'creator' },
+		],
+		default: '',
+		description:
+			'An artist workspace holds one artist; a label can become one only while it has one artist or none',
+		displayOptions: { show: { operation: ['updateOrganization'] } },
+	},
+	{
+		displayName: 'Invite Code',
+		name: 'referralCode',
+		type: 'string',
+		default: '',
+		required: true,
+		placeholder: 'ninavale',
+		description: 'The code, or the whole invite link, a friend gave you',
+		displayOptions: { show: { operation: ['claimReferralCode'] } },
+	},
+	{
+		displayName: 'Artist Name',
+		name: 'artistName',
+		type: 'string',
+		default: '',
+		required: true,
+		displayOptions: { show: { operation: ['createArtist'] } },
+	},
+	locator('Artist', 'artistId', 'searchArtists', 'an artist', {
+		description: "Leave empty in an artist workspace: its songs are its artist's",
+		displayOptions: { show: { operation: ['createSong'] } },
+	}),
+	locator('Artist', 'artistId', 'searchArtists', 'an artist', {
+		required: true,
+		displayOptions: {
+			show: {
+				operation: [
+					'setArtistImage',
+					'removeArtistImage',
+					'getArtist',
+					'renameArtist',
+					'archiveArtist',
+					'linkArtist',
+					'listReleasedSongs',
+					'importSongs',
+				],
+			},
+		},
+	}),
+	{
+		displayName: 'Artist Name or Link',
+		name: 'catalogQuery',
+		type: 'string',
+		default: '',
+		required: true,
+		placeholder: 'Nina Kazora',
+		description: 'The full name the artist releases under, or their Apple Music artist link',
+		displayOptions: { show: { operation: ['findArtistInCatalog'] } },
+	},
+	{
+		displayName: 'Catalog Artist ID',
+		name: 'catalogArtistId',
+		type: 'string',
+		default: '',
+		required: true,
+		description: 'The ID from Find Artist in Catalog',
+		displayOptions: { show: { operation: ['linkArtist'] } },
+	},
+	{
+		displayName: 'Artist Authorization Confirmed',
+		name: 'catalogConfirmed',
+		type: 'boolean',
+		default: false,
+		description:
+			'Whether the user confirmed they are the selected artist or authorized to manage their releases',
+		displayOptions: { show: { operation: ['linkArtist'] } },
+	},
+	{
+		displayName: 'Search Released Songs',
+		name: 'releasedQuery',
+		type: 'string',
+		default: '',
+		description: 'Part of a title or release name',
+		displayOptions: { show: { operation: ['listReleasedSongs'] } },
+	},
+	{
+		displayName: 'Track IDs',
+		name: 'trackIds',
+		type: 'string',
+		default: '',
+		required: true,
+		placeholder: '6817595861, 6816549264',
+		description:
+			"The released songs to bring in, comma-separated (List Released Songs: ID). Only the artist's own songs.",
+		displayOptions: { show: { operation: ['importSongs'] } },
+	},
+	{
+		displayName: 'Import ID',
+		name: 'importId',
+		type: 'string',
+		default: '',
+		required: true,
+		placeholder: 'import_…',
+		displayOptions: {
+			show: { operation: ['getSongImport', 'addSongImportAudio', 'cancelSongImport'] },
+		},
+	},
+	{
+		displayName: 'Import Status',
+		name: 'importStatus',
+		type: 'options',
+		default: '',
+		options: [
+			{ name: 'Any', value: '' },
+			{ name: 'Done', value: 'done' },
+			{ name: 'Failed', value: 'failed' },
+			{ name: 'Fetching', value: 'fetching' },
+			{ name: 'Queued', value: 'queued' },
+		],
+		displayOptions: { show: { operation: ['listSongImports'] } },
+	},
+	// Music lists: search, filters and paging, as the API takes them (q, status, sort, limit, offset).
+	locator('Artist', 'artistId', 'searchArtists', 'an artist', {
+		description: "Only this artist's songs; leave empty for all",
+		displayOptions: { show: { operation: ['listSongs'] } },
+	}),
+	{
+		displayName: 'Search',
+		name: 'search',
+		type: 'string',
+		default: '',
+		placeholder: 'Part of the name',
+		description: 'Only artists whose name contains this',
+		displayOptions: { show: { operation: ['listArtists'] } },
+	},
+	{
+		displayName: 'Search',
+		name: 'search',
+		type: 'string',
+		default: '',
+		placeholder: 'Part of the title or artist name',
+		description: 'Only songs whose title or artist name contains this',
+		displayOptions: { show: { operation: ['listSongs'] } },
+	},
+	{
+		displayName: 'Analysis Status',
+		name: 'songStatus',
+		type: 'options',
+		options: [
+			{ name: 'Any', value: '' },
+			{ name: 'Failed', value: 'failed' },
+			{ name: 'Pending', value: 'pending' },
+			{ name: 'Processing', value: 'processing' },
+			{ name: 'Ready', value: 'ready', description: 'Analyzed: usable for videos' },
+		],
+		default: '',
+		displayOptions: { show: { operation: ['listSongs'] } },
+	},
+	{
+		displayName: 'Parts For',
+		name: 'partsFor',
+		type: 'options',
+		options: [
+			{ name: 'Lyric Video', value: 8, description: 'Parts of 8 seconds and longer' },
+			{
+				name: 'Music Video',
+				value: 15,
+				description: 'Parts of 15 seconds and longer; long sections cut into clips no shorter',
+			},
+		],
+		default: 8,
+		description:
+			"The analysis lists where a video can start and end without cutting a word (parts, default_part): pass one as a video's trim",
+		displayOptions: { show: { operation: ['songAnalysis'] } },
+	},
+	{
+		displayName: 'Sort',
+		name: 'songSort',
+		type: 'options',
+		options: [
+			{ name: 'Title', value: 'title', description: 'By artist, then title' },
+			{ name: 'Newest', value: 'newest', description: 'Latest uploads first' },
+		],
+		default: 'title',
+		displayOptions: { show: { operation: ['listSongs'] } },
+	},
+	{
+		displayName: 'Include Videos',
+		name: 'includeVideos',
+		type: 'boolean',
+		default: false,
+		description:
+			"Whether each song also returns its lyric videos, Canvases and music videos (ready, in production, the newest one's poster) and your own draft of each",
+		displayOptions: { show: { operation: ['listSongs'] } },
+	},
+	{
+		displayName: 'Limit',
+		name: 'listLimit',
+		type: 'number',
+		typeOptions: { minValue: 1, maxValue: 100 },
+		default: 50,
+		description: 'Max number of results to return',
+		displayOptions: { show: { operation: ['listArtists', 'listSongs'] } },
+	},
+	{
+		displayName: 'Offset',
+		name: 'listOffset',
+		type: 'number',
+		typeOptions: { minValue: 0, numberPrecision: 0 },
+		default: 0,
+		description: 'How many results to skip: add the limit to get the next page',
+		displayOptions: { show: { operation: ['listArtists', 'listSongs'] } },
+	},
+	{
+		displayName: 'Mode',
+		name: 'characterMode',
+		type: 'options',
+		default: 'generate',
+		options: [
+			{
+				name: 'Generate From Photos',
+				value: 'generate',
+				description: '1 to 6 photos of the person; the sheet is drawn for credits (needs a plan)',
+			},
+			{
+				name: 'Add a Finished Sheet',
+				value: 'add',
+				description: 'One sheet, kept as it is, free (works without a plan)',
+			},
+			{
+				name: 'Camera Shots',
+				value: 'camera',
+				description:
+					'The six shots of Take from camera in order (or the three head shots); cut out and laid out as a sheet, free (works without a plan)',
+			},
+			{
+				name: 'Describe a Made-Up Person',
+				value: 'describe',
+				description:
+					'No photos: a made-up person of any age from a description, drawn for credits (needs a plan) and kept AI-made',
+			},
+		],
+		displayOptions: { show: { operation: ['startCharacter'] } },
+	},
+	{
+		displayName: 'Description',
+		name: 'characterDescription',
+		type: 'string',
+		typeOptions: { rows: 4 },
+		default: '',
+		required: true,
+		placeholder: 'Late twenties, tall and athletic. A short silver bob, freckles…',
+		description:
+			'Who they are: looks, age, build, hair, style (10 to 600 characters). A made-up person of any age, never a real or famous person.',
+		displayOptions: { show: { operation: ['startCharacter'], characterMode: ['describe'] } },
+	},
+	{
+		displayName: 'Image Binary Properties',
+		name: 'characterBinaryProperties',
+		type: 'string',
+		default: 'photo',
+		required: true,
+		placeholder: 'photo1,photo2',
+		description: 'Comma-separated binary properties holding the photos (1 to 6), or the one sheet',
+		displayOptions: {
+			show: { operation: ['startCharacter'] },
+			hide: { characterMode: ['describe'] },
+		},
+	},
+	{
+		displayName: 'I Have the Rights to These Images',
+		name: 'characterRights',
+		type: 'boolean',
+		default: false,
+		required: true,
+		description:
+			'Whether you have the rights to use these images of this person; uploads are refused without it',
+		displayOptions: {
+			show: { operation: ['startCharacter'] },
+			hide: { characterMode: ['describe'] },
+		},
+	},
+	{
+		displayName: 'Character ID',
+		name: 'faceCheckCharacterId',
+		type: 'string',
+		default: '',
+		required: true,
+		placeholder: 'kit_…',
+		displayOptions: {
+			show: { operation: ['getFaceCheck', 'startFaceCheck', 'withdrawFaceCheck'] },
+		},
+	},
+	{
+		displayName: 'Model',
+		name: 'faceCheckModel',
+		type: 'options',
+		options: MUSIC_VIDEO_MODELS,
+		default: 'seedance-2-5',
+		required: true,
+		description:
+			'The music video model the face check is for (Get Options: models[].face_check); one check covers every model that shares it',
+		displayOptions: {
+			show: { operation: ['getFaceCheck', 'startFaceCheck', 'withdrawFaceCheck'] },
+		},
+	},
+	{
+		displayName: 'The Person Agreed to the Face Check',
+		name: 'faceCheckConsent',
+		type: 'boolean',
+		default: false,
+		required: true,
+		description:
+			'Whether the person shown agreed to Kinetune checking their face and keeping it to match their pictures (kinetune.com/privacy, Face checks); refused without it',
+		displayOptions: { show: { operation: ['startFaceCheck'] } },
+	},
+	{
+		displayName: 'Request ID',
+		name: 'characterRequestId',
+		type: 'string',
+		default: '',
+		required: true,
+		placeholder: 'charreq_…',
+		displayOptions: {
+			show: {
+				operation: [
+					'getCharacterRequest',
+					'drawCharacterSheet',
+					'keepCharacter',
+					'discardCharacterRequest',
+				],
+			},
+		},
+	},
+	{
+		displayName: 'Credits',
+		name: 'characterCredits',
+		type: 'number',
+		typeOptions: { minValue: 1, numberPrecision: 0 },
+		default: 20,
+		required: true,
+		description: 'The price shown (Get Character Request: price.credits)',
+		displayOptions: { show: { operation: ['drawCharacterSheet'] } },
+	},
+	{
+		displayName: 'Outfit',
+		name: 'characterOutfit',
+		type: 'string',
+		default: '',
+		description: 'The base outfit line (empty: the one read from the photos); always drawn plain',
+		displayOptions: { show: { operation: ['drawCharacterSheet'] } },
+	},
+	{
+		displayName: 'Note',
+		name: 'characterNote',
+		type: 'string',
+		default: '',
+		description: 'What to change when drawing again',
+		displayOptions: { show: { operation: ['drawCharacterSheet'] } },
+	},
+	{
+		displayName: 'Artist ID',
+		name: 'characterArtistId',
+		type: 'string',
+		default: '',
+		placeholder: 'artist_…',
+		description: 'It is this artist (or leave empty and give a name: cast)',
+		displayOptions: { show: { operation: ['keepCharacter', 'listCharacters'] } },
+	},
+	{
+		displayName: 'Characters',
+		name: 'characterListScope',
+		type: 'options',
+		default: 'artist',
+		options: [
+			{ name: "The Artist's Own Character", value: 'artist' },
+			{
+				name: "In the Artist's Kit",
+				value: 'owner',
+				description: 'Their own character and the people kept for them',
+			},
+			{
+				name: "For the Artist's Videos",
+				value: 'for',
+				description: 'Theirs first, then those other artists shared',
+			},
+		],
+		description: 'Which characters of the artist to list (with an Artist ID)',
+		displayOptions: { show: { operation: ['listCharacters'] } },
+	},
+	{
+		displayName: 'Name',
+		name: 'characterName',
+		type: 'string',
+		default: '',
+		description: "A cast member's name (when it isn't an artist)",
+		displayOptions: { show: { operation: ['keepCharacter'] } },
+	},
+	{
+		displayName: 'Kit Of (Artist ID)',
+		name: 'characterOwnerId',
+		type: 'string',
+		default: '',
+		placeholder: 'artist_…',
+		description:
+			"A cast member: the artist whose kit they go in (empty: the workspace's only artist, else its first, shared)",
+		displayOptions: { show: { operation: ['keepCharacter'] } },
+	},
+	{
+		displayName: 'Share With All Artists',
+		name: 'kitShared',
+		type: 'boolean',
+		default: false,
+		description: "Whether every other artist's videos can use it too",
+		displayOptions: { show: { operation: ['keepCharacter', 'addKitPiece'] } },
+	},
+	{
+		displayName: "Replace the Artist's Character",
+		name: 'characterReplace',
+		type: 'boolean',
+		default: false,
+		displayOptions: { show: { operation: ['keepCharacter'] } },
+	},
+	{
+		displayName: 'Person',
+		name: 'characterPerson',
+		type: 'options',
+		default: '',
+		options: [
+			{ name: 'Not Said (Counts as Real)', value: '' },
+			{ name: 'Real Person (Seedance Needs Their Face Check)', value: 'real' },
+			{ name: 'AI-Made, Looks Like No Real Person', value: 'ai' },
+		],
+		description:
+			'Whether the character shows a real person or an AI-made one; for a kit piece, characters only',
+		displayOptions: { show: { operation: ['keepCharacter', 'updateKitPiece'] } },
+	},
+	// Clips: the library's and your folders'.
+	{
+		displayName: 'Clip Moods',
+		name: 'clipMoods',
+		type: 'string',
+		default: '',
+		placeholder: 'city,golden',
+		description: 'Stock collection IDs from Get Options (clip_moods), comma-separated',
+		displayOptions: { show: { operation: ['listClips'] } },
+	},
+	{
+		displayName: 'Clip Folders',
+		name: 'clipFolders',
+		type: 'string',
+		default: '',
+		placeholder: 'folder_…',
+		description: 'Your clip folder IDs (List Clip Folders), comma-separated',
+		displayOptions: { show: { operation: ['listClips'] } },
+	},
+	{
+		displayName: 'Prompt',
+		name: 'clipPrompt',
+		type: 'string',
+		typeOptions: { rows: 2 },
+		default: '',
+		placeholder: 'A diner at 3am, rain on the window',
+		description: 'What it shows (3 to 500 characters). Optional with Idea From.',
+		displayOptions: { show: { operation: ['generateClips'] } },
+	},
+	{
+		displayName: 'Idea From',
+		name: 'clipFrom',
+		type: 'options',
+		options: [
+			{ name: 'Only the Prompt', value: '' },
+			{ name: 'The Song', value: 'song', description: 'What the song is about' },
+			{
+				name: 'The Cover',
+				value: 'cover',
+				description: "The cover's world, with the cover as the reference",
+			},
+		],
+		default: '',
+		displayOptions: { show: { operation: ['generateClips'] } },
+	},
+	{
+		displayName: 'Song ID',
+		name: 'clipSongId',
+		type: 'string',
+		default: '',
+		placeholder: 'song_…',
+		description: 'The song it is for (needed with Idea From or With)',
+		displayOptions: { show: { operation: ['generateClips'] } },
+	},
+	{
+		displayName: 'With',
+		name: 'clipWith',
+		type: 'string',
+		default: '',
+		placeholder: 'artist',
+		description:
+			"Who appears: empty for nobody, artist (the song's artist, from their character) or a cast character's ID (kit_…)",
+		displayOptions: { show: { operation: ['generateClips'] } },
+	},
+	{
+		displayName: 'Video Model',
+		name: 'clipModel',
+		type: 'string',
+		default: '',
+		placeholder: 'bytedance/seedance-v1.0-pro',
+		description:
+			"The video model's ID from Get Options (video_models.clips). Empty: the default model.",
+		displayOptions: { show: { operation: ['generateClips'], clipKind: ['video'] } },
+	},
+	{
+		displayName: 'Video Quality',
+		name: 'clipQuality',
+		type: 'options',
+		options: [
+			{ name: 'Standard', value: 'standard' },
+			{ name: 'High', value: 'high' },
+		],
+		default: 'standard',
+		description:
+			'Used when Video Model is empty: Standard is the default model, High the dearest one offered',
+		displayOptions: { show: { operation: ['generateClips'], clipKind: ['video'] } },
+	},
+	{
+		displayName: 'Style',
+		name: 'clipStyle',
+		type: 'options',
+		options: [{ name: 'As the Prompt Says', value: '' }, ...GENERATE_STYLES],
+		default: '',
+		description: 'How it moves and feels: shapes the motion, camera and pace',
+		displayOptions: { show: { operation: ['generateClips'] } },
+	},
+	{
+		displayName: 'Made to Loop',
+		name: 'clipLoop',
+		type: 'boolean',
+		default: false,
+		description:
+			'Whether the video starts and ends on the same frame: a seamless Drift for a Canvas',
+		displayOptions: { show: { operation: ['generateClips'], clipKind: ['video'] } },
+	},
+	{
+		displayName: 'Kind',
+		name: 'clipKind',
+		type: 'options',
+		options: [
+			{ name: 'Picture', value: 'image' },
+			{ name: 'Video Clip', value: 'video' },
+		],
+		default: 'video',
+		displayOptions: { show: { operation: ['generateClips'] } },
+	},
+	{
+		displayName: 'Shape',
+		name: 'clipGenerateShape',
+		type: 'options',
+		options: [
+			{ name: 'Tall', value: 'tall' },
+			{ name: 'Wide', value: 'wide' },
+		],
+		default: 'tall',
+		displayOptions: { show: { operation: ['generateClips'] } },
+	},
+	{
+		displayName: 'Folder ID',
+		name: 'clipGenerateFolderId',
+		type: 'string',
+		default: '',
+		placeholder: 'folder_…',
+		description: 'The clip folder they land in (List Clip Folders). Empty: your AI folder.',
+		displayOptions: { show: { operation: ['generateClips'] } },
+	},
+	{
+		displayName: 'How Many',
+		name: 'clipCount',
+		type: 'number',
+		typeOptions: { minValue: 1, maxValue: 4, numberPrecision: 0 },
+		default: 1,
+		description: '1 to 4',
+		displayOptions: { show: { operation: ['generateClips'] } },
+	},
+	{
+		displayName: 'Credits',
+		name: 'clipCredits',
+		type: 'number',
+		typeOptions: { minValue: 0, numberPrecision: 0 },
+		default: 0,
+		description:
+			'0: only the price (quote.credits). The price shown: they are made in the background (Get Clip Folder on the returned folder_id), each charged once it is a clip. Needs a plan',
+		displayOptions: { show: { operation: ['generateClips'] } },
+	},
+	{
+		displayName: 'Collection ID',
+		name: 'clipMoodId',
+		type: 'string',
+		default: '',
+		required: true,
+		placeholder: 'city',
+		description: 'A Stock collection ID from Get Options (clip_moods)',
+		displayOptions: { show: { operation: ['browseClipMood'] } },
+	},
+	{
+		displayName: 'Shape',
+		name: 'clipBrowseShape',
+		type: 'options',
+		options: BROWSE_SHAPES,
+		default: 'both',
+		description: 'Tall or wide clips only',
+		displayOptions: { show: { operation: ['browseClipMood'] } },
+	},
+	{
+		displayName: 'Energy',
+		name: 'clipEnergy',
+		type: 'options',
+		options: BROWSE_ENERGIES,
+		default: 'all',
+		description: "The collection's calmest, middle or liveliest third",
+		displayOptions: { show: { operation: ['browseClipMood'] } },
+	},
+	{
+		displayName: 'Sort',
+		name: 'clipSort',
+		type: 'options',
+		options: BROWSE_SORTS,
+		default: 'best',
+		displayOptions: { show: { operation: ['browseClipMood'] } },
+	},
+	{
+		displayName: 'Offset',
+		name: 'clipOffset',
+		type: 'number',
+		typeOptions: { minValue: 0, numberPrecision: 0 },
+		default: 0,
+		description: "Where the page starts: the last page's next_offset",
+		displayOptions: { show: { operation: ['browseClipMood'] } },
+	},
+	{
+		displayName: 'Limit',
+		name: 'clipLimit',
+		type: 'number',
+		typeOptions: { minValue: 1, maxValue: 120, numberPrecision: 0 },
+		default: 60,
+		description: 'Max number of results to return',
+		displayOptions: { show: { operation: ['browseClipMood'] } },
+	},
+	{
+		displayName: 'Clip ID',
+		name: 'clipId',
+		type: 'string',
+		default: '',
+		required: true,
+		placeholder: 'clip_…',
+		displayOptions: {
+			show: {
+				operation: ['deleteClip', 'similarClips', 'clipRebound', 'clipSteady', 'clipBestSpot'],
+			},
+		},
+	},
+	{
+		displayName: 'Start (Seconds)',
+		name: 'reboundAt',
+		type: 'number',
+		typeOptions: { minValue: 0, maxValue: 600, numberPrecision: 1 },
+		default: 0,
+		description: 'Where in the clip it starts',
+		displayOptions: { show: { operation: ['clipRebound'] } },
+	},
+	{
+		displayName: 'Forward (Seconds)',
+		name: 'reboundHalf',
+		type: 'number',
+		typeOptions: { minValue: 1.5, maxValue: 4, numberPrecision: 1 },
+		default: 4,
+		description: 'How long it plays forward, 1.5 to 4 (the loop is twice that)',
+		displayOptions: { show: { operation: ['clipRebound'] } },
+	},
+	{
+		displayName: 'Speed',
+		name: 'reboundSpeed',
+		type: 'options',
+		options: [0.25, 0.5, 0.75, 1, 1.5, 2].map((v) => ({ name: v + '×', value: v })),
+		default: 1,
+		displayOptions: { show: { operation: ['clipRebound'] } },
+	},
+	{
+		displayName: 'Steady',
+		name: 'reboundSteady',
+		type: 'boolean',
+		default: false,
+		description: "Whether it is made from the clip's stabilised copy",
+		displayOptions: { show: { operation: ['clipRebound'] } },
+	},
+	{
+		displayName: 'Window (Seconds)',
+		name: 'loopSpan',
+		type: 'number',
+		typeOptions: { minValue: 0.5, maxValue: 60, numberPrecision: 2 },
+		default: 4,
+		description:
+			'How much of the clip the loop plays before it starts again, in seconds of the clip',
+		displayOptions: { show: { operation: ['clipBestSpot'] } },
+	},
+	{
+		displayName: 'Crossfade (Seconds)',
+		name: 'loopSeam',
+		type: 'number',
+		typeOptions: { minValue: 0, maxValue: 4, numberPrecision: 2 },
+		default: 0.75,
+		description: 'How much more it plays into the crossfade, in seconds of the clip',
+		displayOptions: { show: { operation: ['clipBestSpot'] } },
+	},
+	{
+		displayName: 'Import ID',
+		name: 'clipImportId',
+		type: 'string',
+		default: '',
+		required: true,
+		placeholder: 'import_…',
+		description: 'A failed import from Get Clip Folder',
+		displayOptions: { show: { operation: ['retryClipImport', 'dismissClipImport'] } },
+	},
+	{
+		displayName: 'How Many',
+		name: 'clipSimilarLimit',
+		type: 'number',
+		typeOptions: { minValue: 1, maxValue: 48, numberPrecision: 0 },
+		default: 24,
+		description: '1 to 48',
+		displayOptions: { show: { operation: ['similarClips'] } },
+	},
+	{
+		displayName: 'Preset Name',
+		name: 'canvasPresetName',
+		type: 'string',
+		default: '',
+		required: true,
+		placeholder: 'Night drive',
+		description: 'Up to 60 characters',
+		displayOptions: { show: { operation: ['saveCanvasPreset', 'renameCanvasPreset'] } },
+	},
+	{
+		displayName: 'Look (JSON)',
+		name: 'canvasPresetLook',
+		type: 'json',
+		default: '{\n  "loop": "drift",\n  "seconds": 8\n}',
+		required: true,
+		description:
+			'Loop, seconds, cut, crossfade, camera, fade, fill, fill_colour, speed, grade, grade_amount, effects, light, atmosphere (as List Canvas Presets shows them); left out: their defaults',
+		displayOptions: { show: { operation: ['saveCanvasPreset'] } },
+	},
+	{
+		displayName: 'Preset ID',
+		name: 'canvasPresetId',
+		type: 'string',
+		default: '',
+		required: true,
+		placeholder: 'preset_…',
+		displayOptions: { show: { operation: ['renameCanvasPreset', 'deleteCanvasPreset'] } },
+	},
+	{
+		displayName: 'Folder Name',
+		name: 'clipFolderName',
+		type: 'string',
+		default: '',
+		required: true,
+		placeholder: 'On stage',
+		description: 'Up to 60 characters',
+		displayOptions: { show: { operation: ['createClipFolder'] } },
+	},
+	{
+		displayName: 'Folder ID',
+		name: 'clipFolderId',
+		type: 'string',
+		default: '',
+		required: true,
+		placeholder: 'folder_…',
+		displayOptions: {
+			show: {
+				operation: [
+					'getClipFolder',
+					'renameClipFolder',
+					'deleteClipFolder',
+					'importClips',
+					'moveClips',
+				],
+			},
+		},
+	},
+	{
+		displayName: 'Clip IDs',
+		name: 'clipIds',
+		type: 'string',
+		default: '',
+		required: true,
+		placeholder: 'clip_…, clip_…',
+		description: 'Your clips to move, comma-separated (1–200)',
+		displayOptions: { show: { operation: ['moveClips'] } },
+	},
+	{
+		displayName: 'Clip IDs',
+		name: 'analyzeClipIds',
+		type: 'string',
+		default: '',
+		required: true,
+		placeholder: 'clip_…, clip_…',
+		description: 'The clips a preview shows, comma-separated (1–200)',
+		displayOptions: { show: { operation: ['analyzeClips'] } },
+	},
+	{
+		displayName: 'Words Behind the Subject',
+		name: 'analyzeBehind',
+		type: 'boolean',
+		default: false,
+		description: 'Whether the words go behind the subject (makes the mattes too)',
+		displayOptions: { show: { operation: ['analyzeClips'] } },
+	},
+	{
+		displayName: 'New Name',
+		name: 'clipFolderName',
+		type: 'string',
+		default: '',
+		required: true,
+		description: 'Up to 60 characters',
+		displayOptions: { show: { operation: ['renameClipFolder'] } },
+	},
+	{
+		displayName: 'Import From',
+		name: 'clipImportSource',
+		type: 'options',
+		options: [
+			{
+				name: 'Link',
+				value: 'url',
+				description: 'A YouTube, TikTok or Instagram link, up to 20 minutes',
+			},
+			{
+				name: 'File URL',
+				value: 'file',
+				description: 'A video or photo sent with Create Upload URL (its file_url)',
+			},
+			{
+				name: 'Stock Video',
+				value: 'stock',
+				description: 'A video from Search Stock (Kind: Video)',
+			},
+			{
+				name: 'Your Music Video',
+				value: 'musicVideo',
+				description: 'One of your delivered music videos, cut at its shots (its end card left out)',
+			},
+		],
+		default: 'url',
+		description: 'Only clips you have the rights to. Free; counts toward your storage.',
+		displayOptions: { show: { operation: ['importClips'] } },
+	},
+	{
+		displayName: 'Link',
+		name: 'clipImportUrl',
+		type: 'string',
+		default: '',
+		required: true,
+		placeholder: 'https://www.youtube.com/watch?v=…',
+		displayOptions: { show: { operation: ['importClips'], clipImportSource: ['url'] } },
+	},
+	{
+		displayName: 'File URL',
+		name: 'clipImportFileUrl',
+		type: 'string',
+		default: '',
+		required: true,
+		placeholder: 'https://…',
+		displayOptions: { show: { operation: ['importClips'], clipImportSource: ['file'] } },
+	},
+	{
+		displayName: 'Stock Video ID',
+		name: 'clipImportStockId',
+		type: 'string',
+		default: '',
+		required: true,
+		placeholder: '3571264',
+		displayOptions: { show: { operation: ['importClips'], clipImportSource: ['stock'] } },
+	},
+	{
+		displayName: 'Music Video ID',
+		name: 'clipImportVideoId',
+		type: 'string',
+		default: '',
+		required: true,
+		description: 'A delivered music video (List Videos: Type Music Video, Status Delivered)',
+		displayOptions: { show: { operation: ['importClips'], clipImportSource: ['musicVideo'] } },
+	},
+	{
+		displayName: 'Kind',
+		name: 'stockKind',
+		type: 'options',
+		options: [
+			{ name: 'Photo', value: 'photo' },
+			{ name: 'Video', value: 'video' },
+		],
+		default: 'photo',
+		displayOptions: { show: { operation: ['searchStock'] } },
+	},
+	{
+		displayName: 'Search',
+		name: 'stockQuery',
+		type: 'string',
+		default: '',
+		required: true,
+		placeholder: 'foggy pine forest',
+		displayOptions: { show: { operation: ['searchStock'] } },
+	},
+	{
+		displayName: 'Orientation',
+		name: 'stockOrientation',
+		type: 'options',
+		options: [
+			{ name: 'Portrait', value: 'portrait', description: 'For 9:16 and 1:1, and Canvases' },
+			{ name: 'Landscape', value: 'landscape', description: 'When 16:9 is among the formats' },
+		],
+		default: 'portrait',
+		displayOptions: { show: { operation: ['searchStock'] } },
+	},
+	{
+		displayName: 'Canvas Length (Seconds)',
+		name: 'stockSeconds',
+		type: 'number',
+		typeOptions: { minValue: 0, maxValue: 8, numberPrecision: 0 },
+		default: 0,
+		description:
+			'Videos for a Canvas: only clips long enough for a loop this long (5–8). Leave 0 for clips to import.',
+		displayOptions: { show: { operation: ['searchStock'], stockKind: ['video'] } },
+	},
+	{
+		displayName: 'Page',
+		name: 'stockPage',
+		type: 'number',
+		typeOptions: { minValue: 1, maxValue: 50, numberPrecision: 0 },
+		default: 1,
+		description: '24 results a page',
+		displayOptions: { show: { operation: ['searchStock'] } },
+	},
+	{
+		displayName: 'Idea',
+		name: 'ideaTitle',
+		type: 'string',
+		default: '',
+		required: true,
+		placeholder: 'Export a 15-second cut of the hook for TikTok',
+		description: 'The idea in one line (6–120 characters)',
+		displayOptions: { show: { operation: ['suggestIdea'] } },
+	},
+	{
+		displayName: 'Details',
+		name: 'ideaBody',
+		type: 'string',
+		typeOptions: { rows: 3 },
+		default: '',
+		description: 'Optional: how you would use it (up to 2,000 characters)',
+		displayOptions: { show: { operation: ['suggestIdea'] } },
+	},
+	{
+		displayName: 'About',
+		name: 'ideaArea',
+		type: 'options',
+		options: [
+			{ name: 'Whole App', value: 'everything' },
+			{ name: 'Lyric Videos', value: 'lyric-video' },
+			{ name: 'Canvases', value: 'canvas' },
+			{ name: 'Music Videos', value: 'music-video' },
+		],
+		default: 'everything',
+		displayOptions: { show: { operation: ['suggestIdea'] } },
+	},
+	{
+		displayName: 'Idea ID',
+		name: 'ideaId',
+		type: 'string',
+		default: '',
+		required: true,
+		placeholder: 'idea_…',
+		displayOptions: {
+			show: {
+				operation: ['getIdea', 'voteForIdea', 'removeIdeaVote', 'followIdea', 'unfollowIdea'],
+			},
+		},
+	},
+	{
+		displayName: 'Search',
+		name: 'ideaSearch',
+		type: 'string',
+		default: '',
+		description: 'Words in the title or details',
+		displayOptions: { show: { operation: ['listIdeas'] } },
+	},
+	{
+		displayName: 'Sort',
+		name: 'ideaSort',
+		type: 'options',
+		options: [
+			{ name: 'Most Voted', value: 'top' },
+			{ name: 'Newest', value: 'new' },
+		],
+		default: 'top',
+		displayOptions: { show: { operation: ['listIdeas'] } },
+	},
+	{
+		displayName: 'Status',
+		name: 'ideaStatus',
+		type: 'options',
+		options: [
+			{ name: 'Any', value: '' },
+			{ name: 'Declined', value: 'declined' },
+			{ name: 'In Progress', value: 'in_progress' },
+			{ name: 'Open', value: 'open' },
+			{ name: 'Planned', value: 'planned' },
+			{ name: 'Shipped', value: 'shipped' },
+			{ name: 'Under Review', value: 'under_review' },
+		],
+		default: '',
+		displayOptions: { show: { operation: ['listIdeas'] } },
+	},
+	{
+		displayName: 'About',
+		name: 'ideaListArea',
+		type: 'options',
+		options: [
+			{ name: 'Any', value: '' },
+			{ name: 'Canvases', value: 'canvas' },
+			{ name: 'Lyric Videos', value: 'lyric-video' },
+			{ name: 'Music Videos', value: 'music-video' },
+			{ name: 'Whole App', value: 'everything' },
+		],
+		default: '',
+		displayOptions: { show: { operation: ['listIdeas'] } },
+	},
+	{
+		displayName: 'Only Yours',
+		name: 'ideaYours',
+		type: 'boolean',
+		default: false,
+		description: 'Whether to list only the ones you suggested or voted for',
+		displayOptions: { show: { operation: ['listIdeas'] } },
+	},
+	{
+		displayName: 'Limit',
+		name: 'ideaLimit',
+		type: 'number',
+		typeOptions: { minValue: 1, maxValue: 100 },
+		default: 30,
+		displayOptions: { show: { operation: ['listIdeas'] } },
+	},
+	{
+		displayName: 'Cursor',
+		name: 'ideaCursor',
+		type: 'string',
+		default: '',
+		description: 'Next_cursor from the previous page; leave empty for the first page',
+		displayOptions: { show: { operation: ['listIdeas'] } },
+	},
+	// The artist image: from a binary property or a link.
+	// Artist pages and profiles.
+	locator('Artist', 'artistId', 'searchArtists', 'an artist', {
+		required: true,
+		displayOptions: {
+			show: {
+				operation: [
+					'listArtistProfiles',
+					'addArtistProfile',
+					'reorderArtistProfiles',
+					'updateArtistProfile',
+					'removeArtistProfile',
+					'discoverArtistProfiles',
+					'confirmAllArtistProfiles',
+					'getArtistPage',
+					'updateArtistPage',
+					'previewArtistPage',
+					'publishArtistPage',
+					'unpublishArtistPage',
+					'getArtistPageStats',
+					'claimArtistHandle',
+				],
+			},
+		},
+	}),
+	locator('Artist', 'artistId', 'searchArtists', 'an artist', {
+		description:
+			"Optional: the artist's own address counts as free, and suggestions come from their name",
+		displayOptions: { show: { operation: ['checkHandle'] } },
+	}),
+	{
+		displayName: 'Link',
+		name: 'profileUrl',
+		type: 'string',
+		default: '',
+		required: true,
+		placeholder: 'https://www.instagram.com/novalane',
+		description:
+			"The artist's page on any service (https); the service is recognised from the address",
+		displayOptions: { show: { operation: ['addArtistProfile'] } },
+	},
+	{
+		displayName: 'Service',
+		name: 'profilePlatform',
+		type: 'string',
+		default: '',
+		placeholder: 'bandsintown',
+		description: "Optional: the service ID when the address alone doesn't say it",
+		displayOptions: { show: { operation: ['addArtistProfile'] } },
+	},
+	{
+		displayName: 'Title',
+		name: 'profileTitle',
+		type: 'string',
+		default: '',
+		placeholder: 'Tour dates',
+		description: 'Optional: shown on the page instead of the service name',
+		displayOptions: { show: { operation: ['addArtistProfile'] } },
+	},
+	{
+		displayName: 'Profile IDs in Order',
+		name: 'profileOrder',
+		type: 'string',
+		default: '',
+		required: true,
+		placeholder: 'link_…, link_…',
+		description: 'Profile IDs, first to last, comma-separated (List Artist Profiles: ID)',
+		displayOptions: { show: { operation: ['reorderArtistProfiles'] } },
+	},
+	{
+		displayName: 'Profile ID',
+		name: 'profileId',
+		type: 'string',
+		default: '',
+		required: true,
+		description: 'From List Artist Profiles',
+		displayOptions: { show: { operation: ['updateArtistProfile', 'removeArtistProfile'] } },
+	},
+	{
+		displayName: 'Changes',
+		name: 'profileChanges',
+		type: 'collection',
+		placeholder: 'Add Change',
+		default: {},
+		displayOptions: { show: { operation: ['updateArtistProfile'] } },
+		options: [
+			{
+				displayName: 'Confirmed',
+				name: 'confirmed',
+				type: 'boolean',
+				default: true,
+				description:
+					'Whether the user says this found profile is theirs. Never confirm one on their behalf.',
+			},
+			{
+				displayName: 'Link',
+				name: 'url',
+				type: 'string',
+				default: '',
+				description: 'A corrected link: automatic searches leave the profile alone from then on',
+			},
+			{
+				displayName: 'Position',
+				name: 'position',
+				type: 'number',
+				typeOptions: { minValue: 0 },
+				default: 0,
+				description: 'Its place in the list, from 0',
+			},
+			{
+				displayName: 'State',
+				name: 'state',
+				type: 'options',
+				options: [
+					{ name: 'Shown', value: 'shown' },
+					{ name: 'Hidden', value: 'hidden' },
+				],
+				default: 'shown',
+				description: 'Hidden keeps it off the page',
+			},
+			{
+				displayName: 'Title',
+				name: 'title',
+				type: 'string',
+				default: '',
+				description: 'Shown instead of the service name; empty removes it',
+			},
+		],
+	},
+	{
+		displayName: 'Theme',
+		name: 'pageTheme',
+		type: 'options',
+		options: [
+			{ name: 'Keep', value: '' },
+			{ name: 'Neon', value: 'neon' },
+			{ name: 'Paper', value: 'paper' },
+			{ name: 'Stage', value: 'stage' },
+			{ name: 'Studio', value: 'studio' },
+		],
+		default: '',
+		displayOptions: { show: { operation: ['updateArtistPage'] } },
+	},
+	{
+		displayName: 'Genres',
+		name: 'pageGenres',
+		type: 'string',
+		default: '',
+		placeholder: 'Alt-pop, Indie',
+		description: 'Up to 5, comma-separated; leave empty to keep them',
+		displayOptions: { show: { operation: ['updateArtistPage'] } },
+	},
+	{
+		displayName: 'Place',
+		name: 'pagePlace',
+		type: 'string',
+		default: '',
+		placeholder: 'Montréal',
+		description: 'Where the artist is from; leave empty to keep it',
+		displayOptions: { show: { operation: ['updateArtistPage'] } },
+	},
+	{
+		displayName: 'More Page Fields (JSON)',
+		name: 'pageJson',
+		type: 'json',
+		default: '{}',
+		description:
+			'Any other draft fields as the API takes them: sections (replaces the whole list, in page order), accent, background, font, buttons, layout, name, photo, social, tracking. Fields set above win.',
+		displayOptions: { show: { operation: ['updateArtistPage'] } },
+	},
+	{
+		displayName: 'Days',
+		name: 'statsDays',
+		type: 'number',
+		typeOptions: { minValue: 1, maxValue: 365 },
+		default: 30,
+		description: 'The period: up to 30 without the page extras, a year with them',
+		displayOptions: { show: { operation: ['getArtistPageStats'] } },
+	},
+	{
+		displayName: 'Address',
+		name: 'handle',
+		type: 'string',
+		default: '',
+		required: true,
+		placeholder: 'novalane',
+		description:
+			'The page address without kinetune.com/@: 3 to 30 lowercase letters, numbers, . and _.',
+		displayOptions: { show: { operation: ['claimArtistHandle', 'checkHandle'] } },
+	},
+	{
+		displayName: 'Take From My Profile',
+		name: 'takeFromProfile',
+		type: 'boolean',
+		default: false,
+		description:
+			'Whether to move the address here when it is your own username (Check Page Address: problem yours); your creator profile gets a new username',
+		displayOptions: { show: { operation: ['claimArtistHandle'] } },
+	},
+	{
+		displayName: 'Image From',
+		name: 'artistImageSource',
+		type: 'options',
+		options: [
+			{ name: 'Binary Property', value: 'binary' },
+			{ name: 'Link', value: 'url' },
+		],
+		default: 'binary',
+		displayOptions: { show: { operation: ['setArtistImage'] } },
+	},
+	{
+		displayName: 'Image Binary Property',
+		name: 'artistImageBinaryProperty',
+		type: 'string',
+		default: 'data',
+		required: true,
+		description: 'JPEG, PNG or WebP, at least 512 px on its short side, up to 15 MB',
+		displayOptions: { show: { operation: ['setArtistImage'], artistImageSource: ['binary'] } },
+	},
+	{
+		displayName: 'Image URL',
+		name: 'artistImageUrl',
+		type: 'string',
+		default: '',
+		required: true,
+		placeholder: 'https://…',
+		displayOptions: { show: { operation: ['setArtistImage'], artistImageSource: ['url'] } },
+	},
+	{
+		displayName: 'Crop',
+		name: 'pictureCrop',
+		type: 'collection',
+		placeholder: 'Add Crop Value',
+		default: {},
+		displayOptions: { show: { operation: ['setArtistImage'] } },
+		description: 'The square to keep, in fractions of the image. Leave empty to center it.',
+		options: [
+			{
+				displayName: 'Left (X)',
+				name: 'x',
+				type: 'number',
+				typeOptions: { minValue: 0, maxValue: 1, numberPrecision: 4 },
+				default: 0,
+				description: 'Left edge as a fraction of the image width',
+			},
+			{
+				displayName: 'Top (Y)',
+				name: 'y',
+				type: 'number',
+				typeOptions: { minValue: 0, maxValue: 1, numberPrecision: 4 },
+				default: 0,
+				description: 'Top edge as a fraction of the image height',
+			},
+			{
+				displayName: 'Size',
+				name: 'size',
+				type: 'number',
+				typeOptions: { minValue: 0.1, maxValue: 1, numberPrecision: 4 },
+				default: 1,
+				description: "Side of the square as a fraction of the image's short side",
+			},
+		],
+	},
+	// The kit: an artist's outfits, the workspace's places and props.
+	// The kit: every piece is in one artist's kit, and serves the others once shared.
+	locator('Artist', 'kitArtistId', 'searchArtists', 'an artist', {
+		description: "What this artist's songs can use; leave empty for every piece",
+		displayOptions: { show: { operation: ['listKit'] } },
+	}),
+	{
+		displayName: 'Pieces',
+		name: 'kitListScope',
+		type: 'options',
+		default: 'for',
+		options: [
+			{
+				name: "For the Artist's Songs",
+				value: 'for',
+				description: 'Theirs first, then those other artists shared',
+			},
+			{ name: "Only the Artist's Kit", value: 'own' },
+		],
+		displayOptions: { show: { operation: ['listKit'] } },
+	},
+	{
+		displayName: 'Kind',
+		name: 'kitListKind',
+		type: 'options',
+		options: [
+			{ name: 'Any', value: '' },
+			{ name: 'Outfit', value: 'outfit' },
+			{ name: 'Place', value: 'place' },
+			{ name: 'Prop', value: 'prop' },
+		],
+		default: '',
+		displayOptions: { show: { operation: ['listKit'] } },
+	},
+	{
+		displayName: 'Search',
+		name: 'kitSearch',
+		type: 'string',
+		default: '',
+		placeholder: 'Part of the name, handle or description',
+		description: 'Only pieces whose name, @handle or description contains this',
+		displayOptions: { show: { operation: ['listKit'] } },
+	},
+	{
+		displayName: 'Limit',
+		name: 'kitLimit',
+		type: 'number',
+		typeOptions: { minValue: 0, maxValue: 100 },
+		default: 0,
+		description: 'Max number of pieces to return (0: every piece)',
+		displayOptions: { show: { operation: ['listKit'] } },
+	},
+	{
+		displayName: 'Offset',
+		name: 'kitOffset',
+		type: 'number',
+		typeOptions: { minValue: 0, numberPrecision: 0 },
+		default: 0,
+		description: 'How many pieces to skip: add the limit to get the next page',
+		displayOptions: { show: { operation: ['listKit'] } },
+	},
+	{
+		displayName: 'Kind',
+		name: 'kitKind',
+		type: 'options',
+		options: [
+			{ name: 'Outfit', value: 'outfit', description: 'What an artist wears' },
+			{ name: 'Place', value: 'place', description: 'Where it happens, best with nobody in it' },
+			{ name: 'Prop', value: 'prop', description: 'What they hold, or what stands in the shot' },
+		],
+		default: 'prop',
+		displayOptions: { show: { operation: ['addKitPiece', 'describeKitPiece'] } },
+	},
+	locator('Artist', 'kitArtistId', 'searchArtists', 'an artist', {
+		required: true,
+		description: 'The artist the outfit is for',
+		displayOptions: { show: { operation: ['addKitPiece'], kitKind: ['outfit'] } },
+	}),
+	locator('Kit Of', 'kitArtistId', 'searchArtists', 'an artist', {
+		description:
+			"The artist whose kit it goes in (empty: the workspace's only artist, else its first, shared)",
+		displayOptions: { show: { operation: ['addKitPiece'], kitKind: ['place', 'prop'] } },
+	}),
+	locator('Kit Of', 'kitArtistId', 'searchArtists', 'an artist', {
+		required: true,
+		description: 'The artist whose kit it goes in (an outfit is theirs)',
+		displayOptions: { show: { operation: ['describeKitPiece'] } },
+	}),
+	{
+		displayName: 'Name',
+		name: 'kitName',
+		type: 'string',
+		default: '',
+		required: true,
+		placeholder: 'Chrome mic',
+		displayOptions: { show: { operation: ['addKitPiece', 'describeKitPiece'] } },
+	},
+	{
+		displayName: 'What It Looks Like',
+		name: 'kitDescribeText',
+		type: 'string',
+		typeOptions: { rows: 3 },
+		default: '',
+		required: true,
+		placeholder: 'A neon-lit diner at night, red vinyl booths, rain on the windows',
+		description:
+			'Plain words, 10–300 characters: a place is drawn empty, an outfit laid out with nobody wearing it, a prop alone. Kept as its description.',
+		displayOptions: { show: { operation: ['describeKitPiece'] } },
+	},
+	{
+		displayName: 'Image From',
+		name: 'kitSource',
+		type: 'options',
+		options: [
+			{ name: 'Binary Property', value: 'binary' },
+			{ name: 'Link', value: 'url' },
+			{ name: 'Stock Photo', value: 'stock', description: 'From Search Stock, credited' },
+		],
+		default: 'binary',
+		displayOptions: { show: { operation: ['addKitPiece'] } },
+	},
+	{
+		displayName: 'Image Binary Property',
+		name: 'kitBinaryProperty',
+		type: 'string',
+		default: 'data',
+		required: true,
+		description: 'JPEG, PNG or WebP, at least 512 px on its short side',
+		displayOptions: { show: { operation: ['addKitPiece'], kitSource: ['binary'] } },
+	},
+	{
+		displayName: 'Image URL',
+		name: 'kitFileUrl',
+		type: 'string',
+		default: '',
+		required: true,
+		placeholder: 'https://…',
+		displayOptions: { show: { operation: ['addKitPiece'], kitSource: ['url'] } },
+	},
+	{
+		displayName: 'Stock Photo ID',
+		name: 'kitStockId',
+		type: 'string',
+		default: '',
+		required: true,
+		displayOptions: { show: { operation: ['addKitPiece'], kitSource: ['stock'] } },
+	},
+	{
+		displayName: 'I Have the Rights to This Image',
+		name: 'kitRights',
+		type: 'boolean',
+		default: false,
+		required: true,
+		displayOptions: { show: { operation: ['addKitPiece'], kitSource: ['binary', 'url'] } },
+	},
+	{
+		displayName: 'Kit Piece ID',
+		name: 'kitId',
+		type: 'string',
+		default: '',
+		required: true,
+		placeholder: 'kit_…',
+		displayOptions: {
+			show: { operation: ['getKitPiece', 'updateKitPiece', 'deleteKitPiece', 'drawPlaceAngles'] },
+		},
+	},
+	{
+		displayName: 'Angles',
+		name: 'kitAngles',
+		type: 'multiOptions',
+		default: ['three-quarter', 'side', 'low'],
+		options: [
+			{ name: 'Corner', value: 'corner', description: 'From a far corner, on the diagonal' },
+			{ name: 'Detail', value: 'detail', description: 'Close on one object or texture' },
+			{ name: 'Framed', value: 'framed', description: 'Through a doorway or something near' },
+			{ name: 'High', value: 'high', description: 'From up high, looking down' },
+			{ name: 'Low', value: 'low', description: 'Near the floor, looking up' },
+			{ name: 'Overhead', value: 'overhead', description: 'Straight down from above' },
+			{ name: 'Reverse', value: 'reverse', description: 'Turned round, facing the other way' },
+			{ name: 'Side', value: 'side', description: 'Across it, in profile' },
+			{ name: 'Three-Quarter', value: 'three-quarter', description: 'Round to one side, in depth' },
+			{ name: 'Wide', value: 'wide', description: 'The whole set, pulled far back' },
+		],
+		description:
+			'Which angles of the place to draw, one or more (each is one picture, priced in credits)',
+		displayOptions: { show: { operation: ['drawPlaceAngles'] } },
+	},
+	{
+		displayName: 'Draw Them',
+		name: 'kitAnglesConfirm',
+		type: 'boolean',
+		default: false,
+		description: 'Whether to draw them now (spends credits); off, only the price is returned',
+		displayOptions: { show: { operation: ['drawPlaceAngles', 'describeKitPiece'] } },
+	},
+	{
+		displayName: 'Credits',
+		name: 'kitAnglesCredits',
+		type: 'number',
+		typeOptions: { minValue: 0, numberPrecision: 0 },
+		default: 0,
+		description:
+			"The price shown (credits); another price is refused with the current one. 0: don't check it.",
+		displayOptions: {
+			show: { operation: ['drawPlaceAngles', 'describeKitPiece'], kitAnglesConfirm: [true] },
+		},
+	},
+	{
+		displayName: 'Keep (A Pending Piece)',
+		name: 'kitKeep',
+		type: 'boolean',
+		default: false,
+		description:
+			"Whether to keep a pending piece in the kit: a place's new angle, or a picture drawn for a storyboard (to leave it out, delete it)",
+		displayOptions: { show: { operation: ['updateKitPiece'] } },
+	},
+	{
+		displayName: 'New Name',
+		name: 'kitName',
+		type: 'string',
+		default: '',
+		description: 'Leave empty to keep the name',
+		displayOptions: { show: { operation: ['updateKitPiece'] } },
+	},
+	{
+		displayName: 'Sharing',
+		name: 'kitSharing',
+		type: 'options',
+		default: '',
+		options: [
+			{ name: 'Keep As It Is', value: '' },
+			{ name: 'Share With All Artists', value: 'shared' },
+			{ name: 'Only Its Own Artist', value: 'own' },
+		],
+		description: "Whether every other artist's songs can use it too",
+		displayOptions: { show: { operation: ['updateKitPiece'] } },
+	},
+	{
+		displayName: 'Handle',
+		name: 'kitHandle',
+		type: 'string',
+		default: '',
+		placeholder: 'chrome-mic',
+		description: 'How a direction mentions it, without the @ (default: from the name)',
+		displayOptions: { show: { operation: ['addKitPiece', 'updateKitPiece'] } },
+	},
+	{
+		displayName: 'Description',
+		name: 'kitDescription',
+		type: 'string',
+		default: '',
+		description: "What it is, for the director (a stock photo's caption by default)",
+		displayOptions: { show: { operation: ['addKitPiece', 'updateKitPiece'] } },
+	},
+	{
+		displayName: 'Crop',
+		name: 'kitCrop',
+		type: 'collection',
+		placeholder: 'Add Crop Value',
+		default: {},
+		displayOptions: { show: { operation: ['addKitPiece', 'updateKitPiece'] } },
+		description:
+			'The rectangle to keep, in fractions of the image (a prop cut out of a bigger photo). Leave empty for the whole image.',
+		options: [
+			{
+				displayName: 'Left (X)',
+				name: 'x',
+				type: 'number',
+				typeOptions: { minValue: 0, maxValue: 1, numberPrecision: 4 },
+				default: 0,
+			},
+			{
+				displayName: 'Top (Y)',
+				name: 'y',
+				type: 'number',
+				typeOptions: { minValue: 0, maxValue: 1, numberPrecision: 4 },
+				default: 0,
+			},
+			{
+				displayName: 'Width',
+				name: 'w',
+				type: 'number',
+				typeOptions: { minValue: 0.02, maxValue: 1, numberPrecision: 4 },
+				default: 1,
+			},
+			{
+				displayName: 'Height',
+				name: 'h',
+				type: 'number',
+				typeOptions: { minValue: 0.02, maxValue: 1, numberPrecision: 4 },
+				default: 1,
+			},
+		],
+	},
+	// The casting: its people kept, changed or swapped, drawn for the credits shown.
+	{
+		displayName: 'Casting ID',
+		name: 'castingId',
+		type: 'string',
+		default: '',
+		required: true,
+		placeholder: 'casting_…',
+		displayOptions: { show: { operation: ['getCasting', 'drawCast', 'deleteCasting'] } },
+	},
+	{
+		displayName: 'People to Keep',
+		name: 'castPeople',
+		type: 'fixedCollection',
+		typeOptions: { multipleValues: true },
+		default: {},
+		placeholder: 'Keep a person',
+		description:
+			'The people kept, by their number (people[].index); the others are left out. None: keep it to the artist.',
+		displayOptions: { show: { operation: ['drawCast'] } },
+		options: [
+			{
+				name: 'person',
+				displayName: 'Person',
+				values: [
+					{
+						displayName: 'Number',
+						name: 'index',
+						type: 'number',
+						typeOptions: { minValue: 1, maxValue: 3, numberPrecision: 0 },
+						default: 1,
+					},
+					{
+						displayName: 'Name',
+						name: 'name',
+						type: 'string',
+						default: '',
+						description: 'Optional: another first name',
+					},
+					{
+						displayName: 'Description',
+						name: 'description',
+						type: 'string',
+						typeOptions: { rows: 3 },
+						default: '',
+						description:
+							'Optional: how they look, edited (a made-up person of any age, never a real or famous person)',
+					},
+					{
+						displayName: 'Kit Character Instead (Handle)',
+						name: 'character',
+						type: 'string',
+						default: '',
+						placeholder: 'mia-torres',
+						description:
+							'Optional: a character from the kit (List Characters) in this part instead, free',
+					},
+				],
+			},
+		],
+	},
+	{
+		displayName: 'Credits',
+		name: 'castCredits',
+		type: 'number',
+		typeOptions: { minValue: 0, numberPrecision: 0 },
+		default: 0,
+		description:
+			'The price shown: price.per_person × the people drawn (0 when nobody is drawn); another price is refused with the current one',
+		displayOptions: { show: { operation: ['drawCast'] } },
+	},
+	locator('Song', 'analysisSongId', 'searchSongs', 'a song', {
+		required: true,
+		displayOptions: {
+			show: {
+				operation: [
+					'listMotionVideoDrafts',
+					'listMusicVideoIdeas',
+					'songAnalysis',
+					'getSong',
+					'renameSong',
+					'setSongCover',
+					'listSongCovers',
+					'useCover',
+					'deleteCover',
+					'downloadSongCover',
+					'downloadSongAudio',
+					'archiveSong',
+					'reanalyzeSong',
+					'setSongLyrics',
+					'clearSongLyrics',
+					'setSongWords',
+					'transcribeSong',
+					'editSongBrief',
+					'rewriteSongBrief',
+					'listMusicVideoDrafts',
+					'getSongDraft',
+					'getVideoDraft',
+					'editVideoDraft',
+				],
+			},
+		},
+	}),
+	{
+		displayName: 'Song Title',
+		name: 'songTitle',
+		type: 'string',
+		default: '',
+		description: "Leave empty to use the file's title tag, then its file name",
+		displayOptions: { show: { operation: ['createSong'] } },
+	},
+	// A song brief's correction: the fields filled in replace the brief's; the others stay.
+	{
+		displayName: 'About',
+		name: 'briefTheme',
+		type: 'string',
+		typeOptions: { rows: 2 },
+		default: '',
+		description: 'What the song is about, in a sentence. Empty: unchanged.',
+		displayOptions: { show: { operation: ['editSongBrief'] } },
+	},
+	{
+		displayName: 'Story',
+		name: 'briefStory',
+		type: 'string',
+		typeOptions: { rows: 3 },
+		default: '',
+		description: 'The story or situation under the words. Empty: unchanged.',
+		displayOptions: { show: { operation: ['editSongBrief'] } },
+	},
+	{
+		displayName: 'Tone',
+		name: 'briefTone',
+		type: 'string',
+		default: '',
+		placeholder: 'tender, wistful',
+		description: 'Its register, in a few words. Empty: unchanged.',
+		displayOptions: { show: { operation: ['editSongBrief'] } },
+	},
+	{
+		displayName: 'Setting',
+		name: 'briefSetting',
+		type: 'string',
+		default: '',
+		description: 'An era, a place or a scene it evokes. Empty: unchanged.',
+		displayOptions: { show: { operation: ['editSongBrief'] } },
+	},
+	{
+		displayName: 'How It Moves',
+		name: 'briefMoodArc',
+		type: 'fixedCollection',
+		typeOptions: { multipleValues: true },
+		default: {},
+		placeholder: 'Add a section',
+		description: 'The feeling section by section; replaces the whole list. None: unchanged.',
+		displayOptions: { show: { operation: ['editSongBrief'] } },
+		options: [
+			{
+				name: 'section',
+				displayName: 'Section',
+				values: [
+					{
+						displayName: 'Section',
+						name: 'section',
+						type: 'string',
+						default: '',
+						placeholder: 'Chorus 1',
+					},
+					{
+						displayName: 'Feeling',
+						name: 'feeling',
+						type: 'string',
+						default: '',
+						placeholder: 'the hurt breaks through',
+					},
+				],
+			},
+		],
+	},
+	{
+		displayName: 'Lyrics Language',
+		name: 'language',
+		type: 'string',
+		default: '',
+		placeholder: 'en',
+		description: 'ISO 639-1 code; leave empty to detect automatically',
+		displayOptions: { show: { operation: ['createSong'] } },
+	},
+	{
+		displayName: 'Credits',
+		name: 'transcribeCredits',
+		type: 'number',
+		default: 0,
+		typeOptions: { minValue: 0 },
+		description:
+			'The price you agreed to (0: read the price and stop without transcribing, so you can check it first)',
+		displayOptions: { show: { operation: ['transcribeSong'] } },
+	},
+	{
+		displayName: 'Language',
+		name: 'transcribeLanguage',
+		type: 'string',
+		default: '',
+		placeholder: 'fr',
+		description: 'The language it is sung in, when the words came out in the wrong one',
+		displayOptions: { show: { operation: ['transcribeSong'] } },
+	},
+	{
+		displayName: 'It Has Vocals',
+		name: 'transcribeVocals',
+		type: 'boolean',
+		default: false,
+		description:
+			'Whether the song has vocals although the analysis heard none: it is listened to for its words (nothing is charged if none are heard)',
+		displayOptions: { show: { operation: ['transcribeSong'] } },
+	},
+	{
+		displayName: 'Kind',
+		name: 'draftType',
+		type: 'options',
+		options: [
+			{ name: 'Lyric Video', value: 'lyric-video' },
+			{ name: 'Canvas', value: 'canvas' },
+		],
+		default: 'lyric-video',
+		description: "Which of the song's drafts",
+		displayOptions: { show: { operation: ['getVideoDraft', 'editVideoDraft'] } },
+	},
+	{
+		displayName: 'Changes (JSON)',
+		name: 'draftChanges',
+		type: 'json',
+		default: '{\n  "shuffle": true\n}',
+		required: true,
+		description:
+			'What changes, as Change Video Draft takes it: shuffle, replace [{cut, clip_id}], joins [{cut, transition}], starts, sources {moods, folders}, density, transitions, grade, grade_amount, effects, shape, fill, speed, lyric_style, format, trim; a Canvas: picture, loop, seconds, cut, motion, light, atmosphere, frame',
+		displayOptions: { show: { operation: ['editVideoDraft'] } },
+	},
+	{
+		displayName: 'Words',
+		name: 'songWords',
+		type: 'json',
+		default: '[]',
+		required: true,
+		description:
+			'Every word of the song in order, as Get Song Analysis returns them (words), each {text, start, end} in seconds and line: true on the first word of a line. Saved as sent; videos made from then on use them.',
+		displayOptions: { show: { operation: ['setSongWords'] } },
+	},
+	{
+		displayName: 'Lyrics',
+		name: 'lyrics',
+		type: 'string',
+		typeOptions: { rows: 8 },
+		default: '',
+		placeholder: "[Verse 1]\nI've been running through the static…",
+		description:
+			"The song's lyrics as text (Suno-style [Verse]/[Chorus] tags are fine and set the song's sections), or an SRT, WebVTT or LRC file's contents. Every word is still timed from the audio: your text fixes misheard words and sets where lines break. Optional when creating a song.",
+		displayOptions: { show: { operation: ['createSong', 'setSongLyrics'] } },
+	},
+	{
+		displayName: 'Instrumental (Deprecated)',
+		name: 'instrumental',
+		type: 'options',
+		default: '',
+		description:
+			'Deprecated: the analysis hears whether a song has vocals (when it missed them, Transcribe Song Again with It Has Vocals finds the words). Yes still skips transcription (no words, no lip-sync). Stops working on 2027-04-30.',
+		options: [
+			{ name: 'As Is', value: '' },
+			{ name: 'Yes, Instrumental', value: 'true' },
+			{ name: 'No, It Has Vocals', value: 'false' },
+		],
+		displayOptions: { show: { operation: ['createSong', 'renameSong'] } },
+	},
+	{
+		displayName: 'Binary Property',
+		name: 'uploadBinaryProperty',
+		type: 'string',
+		default: 'data',
+		required: true,
+		description: 'The file to send: MP3, WAV, M4A, JPEG, PNG, WebP, MP4, MOV or WebM',
+		displayOptions: { show: { operation: ['createUpload'] } },
+	},
+	{
+		displayName: 'Audio Binary Property',
+		name: 'audioBinaryProperty',
+		type: 'string',
+		default: 'audio',
+		required: true,
+		displayOptions: { show: { operation: ['createSong', 'addSongImportAudio'] } },
+	},
+	{
+		displayName: 'Cover Binary Property',
+		name: 'coverBinaryProperty',
+		type: 'string',
+		default: 'cover',
+		description:
+			'Optional: square JPEG or PNG, 1000–6000 px. Leave empty to add the song without cover art (Change Song Cover adds one later).',
+		displayOptions: { show: { operation: ['createSong'] } },
+	},
+	{
+		displayName: 'Cover From',
+		name: 'coverSource',
+		type: 'options',
+		options: [
+			{ name: 'Binary Property', value: 'binary' },
+			{ name: 'Link', value: 'url' },
+		],
+		default: 'binary',
+		displayOptions: { show: { operation: ['setSongCover'] } },
+	},
+	{
+		displayName: 'Cover Binary Property',
+		name: 'newCoverBinaryProperty',
+		type: 'string',
+		default: 'cover',
+		required: true,
+		description: 'Square JPEG or PNG, 1000–6000 px, up to 20 MB',
+		displayOptions: { show: { operation: ['setSongCover'], coverSource: ['binary'] } },
+	},
+	{
+		displayName: 'Cover URL',
+		name: 'coverUrl',
+		type: 'string',
+		default: '',
+		required: true,
+		placeholder: 'https://…',
+		displayOptions: { show: { operation: ['setSongCover'], coverSource: ['url'] } },
+	},
+	// Songs Kinetune makes: write lyrics, price, make, follow; an artist's Voice.
+	locator('Artist', 'songArtistId', 'searchArtists', 'an artist', {
+		required: true,
+		description: 'The artist (or project) the song is for',
+		displayOptions: {
+			show: {
+				operation: [
+					'writeSongLyrics',
+					'quoteNewSong',
+					'makeSong',
+					'getArtistVoice',
+					'setArtistVoice',
+					'deleteArtistVoice',
+					'getSongCreationDraft',
+					'saveSongCreationDraft',
+					'deleteSongCreationDraft',
+				],
+			},
+		},
+	}),
+	{
+		displayName: 'Draft',
+		name: 'songDraftForm',
+		type: 'json',
+		default: '{}',
+		required: true,
+		description:
+			'The Create a song fields: model, lyrics_source, idea, lyrics, title, style (a list), voice, length, takes, write_id; all optional',
+		displayOptions: { show: { operation: ['saveSongCreationDraft'] } },
+	},
+	locator('Artist', 'songArtistFilter', 'searchArtists', 'an artist', {
+		description: "Only this artist's; leave empty for all",
+		displayOptions: { show: { operation: ['listSongCreations'] } },
+	}),
+	{
+		displayName: 'Idea',
+		name: 'songIdea',
+		type: 'string',
+		typeOptions: { rows: 2 },
+		default: '',
+		required: true,
+		placeholder: 'Last train missed, dancing on the platform at midnight',
+		displayOptions: { show: { operation: ['writeSongLyrics'] } },
+	},
+	{
+		displayName: 'Language',
+		name: 'songLanguage',
+		type: 'string',
+		default: '',
+		placeholder: 'fr',
+		description: "ISO 639-1 code; empty: the idea's language",
+		displayOptions: { show: { operation: ['writeSongLyrics'] } },
+	},
+	{
+		displayName: 'Model',
+		name: 'songModel',
+		type: 'options',
+		options: SONG_MODEL_OPTIONS,
+		default: 'mureka-v9-5',
+		displayOptions: { show: { operation: ['writeSongLyrics', 'quoteNewSong', 'makeSong'] } },
+	},
+	{
+		displayName: 'Lyrics',
+		name: 'songLyricsSource',
+		type: 'options',
+		options: [
+			{ name: 'Mine', value: 'mine' },
+			{ name: 'Written by Kinetune (Write Song Lyrics)', value: 'written' },
+			{ name: 'None (Instrumental)', value: 'none' },
+		],
+		default: 'mine',
+		displayOptions: { show: { operation: ['quoteNewSong', 'makeSong'] } },
+	},
+	{
+		displayName: 'Lyrics Text',
+		name: 'songLyrics',
+		type: 'string',
+		typeOptions: { rows: 8 },
+		default: '',
+		description: 'Sections in square brackets: [Verse], [Chorus]',
+		displayOptions: {
+			show: { operation: ['quoteNewSong', 'makeSong'], songLyricsSource: ['mine', 'written'] },
+		},
+	},
+	{
+		displayName: 'Director Picks the Style',
+		name: 'songPickStyle',
+		type: 'boolean',
+		default: true,
+		description:
+			'Whether the style line it writes is meant to replace yours (Style is then only a reference)',
+		displayOptions: { show: { operation: ['writeSongLyrics'] } },
+	},
+	{
+		displayName: 'Director Picks Female or Male',
+		name: 'songPickVoice',
+		type: 'boolean',
+		default: true,
+		description: "Whether it picks who sings, for a new voice (the answer's gender)",
+		displayOptions: { show: { operation: ['writeSongLyrics'] } },
+	},
+	{
+		displayName: 'Style',
+		name: 'songStyle',
+		type: 'string',
+		default: '',
+		required: true,
+		placeholder: 'French pop, warm synths, 104 BPM',
+		description: "Genre, mood, tempo, instruments; never another artist's name",
+		displayOptions: { show: { operation: ['quoteNewSong', 'makeSong', 'writeSongLyrics'] } },
+	},
+	{
+		displayName: 'Title',
+		name: 'songTitle',
+		type: 'string',
+		default: '',
+		displayOptions: { show: { operation: ['makeSong'] } },
+	},
+	{
+		displayName: 'Voice',
+		name: 'songVoice',
+		type: 'options',
+		options: [
+			{ name: 'A New Voice', value: 'new' },
+			{ name: "The Artist's Voice", value: 'artist' },
+		],
+		default: 'new',
+		displayOptions: { show: { operation: ['quoteNewSong', 'makeSong'] } },
+	},
+	{
+		displayName: 'Gender',
+		name: 'songGender',
+		type: 'options',
+		options: [
+			{ name: 'Any', value: 'any' },
+			{ name: 'Female', value: 'female' },
+			{ name: 'Male', value: 'male' },
+		],
+		default: 'any',
+		displayOptions: { show: { operation: ['quoteNewSong', 'makeSong'], songVoice: ['new'] } },
+	},
+	{
+		displayName: 'Length (Seconds)',
+		name: 'songLength',
+		type: 'number',
+		typeOptions: { minValue: 0, numberPrecision: 0 },
+		default: 0,
+		description:
+			"0: Auto (the model follows the lyrics); else one of the model's lengths (120, 180, 240)",
+		displayOptions: { show: { operation: ['quoteNewSong', 'makeSong'] } },
+	},
+	{
+		displayName: 'Takes',
+		name: 'songTakes',
+		type: 'number',
+		typeOptions: { minValue: 1, maxValue: 4, numberPrecision: 0 },
+		default: 2,
+		description: 'Each take is a different song',
+		displayOptions: { show: { operation: ['quoteNewSong', 'makeSong'] } },
+	},
+	{
+		displayName: 'Credits',
+		name: 'songCredits',
+		type: 'number',
+		typeOptions: { minValue: 0, numberPrecision: 0 },
+		default: 0,
+		required: true,
+		description:
+			'The price shown (Price New Song for Make Song; get_options song.write_lyrics for Write Song Lyrics; Get Artist Voice for Set Up Artist Voice)',
+		displayOptions: { show: { operation: ['makeSong', 'writeSongLyrics', 'setArtistVoice'] } },
+	},
+	{
+		displayName: 'Creation ID',
+		name: 'songCreationId',
+		type: 'string',
+		default: '',
+		required: true,
+		placeholder: 'songmake_…',
+		displayOptions: { show: { operation: ['getSongCreation'] } },
+	},
+	{
+		displayName: 'Voice From',
+		name: 'voiceSource',
+		type: 'options',
+		options: [
+			{ name: 'One of Their Songs', value: 'song' },
+			{ name: 'A Take They Liked', value: 'take' },
+			{ name: 'A Recording of the Voice Alone', value: 'upload' },
+		],
+		default: 'song',
+		displayOptions: { show: { operation: ['setArtistVoice'] } },
+	},
+	{
+		displayName: 'Song ID',
+		name: 'voiceSongId',
+		type: 'string',
+		default: '',
+		placeholder: 'song_…',
+		displayOptions: { show: { operation: ['setArtistVoice'], voiceSource: ['song', 'take'] } },
+	},
+	{
+		displayName: 'Recording URL',
+		name: 'voiceUploadUrl',
+		type: 'string',
+		default: '',
+		placeholder: 'https://…',
+		description: '15 to 30 seconds of the voice alone',
+		displayOptions: { show: { operation: ['setArtistVoice'], voiceSource: ['upload'] } },
+	},
+	{
+		displayName: 'AI-Made Voice',
+		name: 'voiceAiMade',
+		type: 'boolean',
+		default: false,
+		description: "Whether this is an AI-made voice; a real person's needs their consent",
+		displayOptions: { show: { operation: ['setArtistVoice'] } },
+	},
+	{
+		displayName: 'Consent Given',
+		name: 'voiceConsent',
+		type: 'boolean',
+		default: false,
+		description:
+			"Whether the user confirms it is their own voice or they have the singer's written permission",
+		displayOptions: { show: { operation: ['setArtistVoice'], voiceAiMade: [false] } },
+	},
+	{
+		displayName: 'Phrase Recording URL',
+		name: 'voicePhraseUrl',
+		type: 'string',
+		default: '',
+		placeholder: 'https://…',
+		description: 'The singer saying the phrase Get Artist Voice gives',
+		displayOptions: { show: { operation: ['setArtistVoice'], voiceAiMade: [false] } },
+	},
+	// Cover art Kinetune makes: price, make, follow, redraw; then use or delete the song's covers.
+	locator('Song', 'songId', 'searchReadySongs', 'a song', {
+		required: true,
+		description: 'An analysed song (status ready); the list shows only those',
+		displayOptions: { show: { operation: ['makeCovers'] } },
+	}),
+	{
+		displayName: 'Covers',
+		name: 'coverCount',
+		type: 'number',
+		typeOptions: { minValue: 1, maxValue: 4, numberPrecision: 0 },
+		default: 1,
+		description: 'How many covers, each a different idea (1 to 4)',
+		displayOptions: { show: { operation: ['quoteCovers', 'makeCovers'] } },
+	},
+	{
+		displayName: 'Style',
+		name: 'coverStyle',
+		type: 'options',
+		options: COVER_STYLES,
+		default: 'auto',
+		description: 'How the cover is made',
+		displayOptions: { show: { operation: ['makeCovers'] } },
+	},
+	{
+		displayName: 'Vibes',
+		name: 'coverVibes',
+		type: 'multiOptions',
+		options: COVER_VIBES,
+		default: [],
+		description: 'Up to two moods or worlds; none: the song decides',
+		displayOptions: { show: { operation: ['makeCovers'] } },
+	},
+	{
+		displayName: 'Artist on It',
+		name: 'coverArtist',
+		type: 'options',
+		options: COVER_ARTIST,
+		default: 'auto',
+		displayOptions: { show: { operation: ['makeCovers'] } },
+	},
+	{
+		displayName: 'Outfit',
+		name: 'coverOutfit',
+		type: 'string',
+		default: '',
+		placeholder: 'kit_…',
+		description:
+			"Optional: a kept outfit of the artist's (an ID from List Song Covers, outfits) they wear on every cover. Empty: the director designs a new look for the song (clothes, accessories, hair and make-up), never one from their other covers.",
+		displayOptions: { show: { operation: ['makeCovers'], coverArtist: ['always'] } },
+	},
+	{
+		displayName: 'Idea',
+		name: 'coverIdea',
+		type: 'string',
+		typeOptions: { rows: 3 },
+		default: '',
+		placeholder: 'A motel pool at night, the water lit from below',
+		description: 'Optional: your idea, in your words (up to 500 characters)',
+		displayOptions: { show: { operation: ['makeCovers'] } },
+	},
+	{
+		displayName: 'Words',
+		name: 'coverWords',
+		type: 'options',
+		options: COVER_WORDS,
+		default: 'none',
+		description: 'Words on the cover, spelled exactly as the song (the Type style needs some)',
+		displayOptions: { show: { operation: ['makeCovers'] } },
+	},
+	{
+		displayName: 'Round ID',
+		name: 'coverRequestId',
+		type: 'string',
+		default: '',
+		required: true,
+		placeholder: 'coverreq_…',
+		displayOptions: { show: { operation: ['getCoverRequest', 'redrawCover'] } },
+	},
+	{
+		displayName: 'Cover ID',
+		name: 'coverId',
+		type: 'string',
+		default: '',
+		required: true,
+		placeholder: 'cover_…',
+		displayOptions: { show: { operation: ['redrawCover', 'useCover', 'deleteCover'] } },
+	},
+	{
+		displayName: 'Note',
+		name: 'coverNote',
+		type: 'string',
+		typeOptions: { rows: 2 },
+		default: '',
+		required: true,
+		placeholder: 'Warmer, the moon bigger',
+		description: 'What to change, in your words (up to 500 characters)',
+		displayOptions: { show: { operation: ['redrawCover'] } },
+	},
+	{
+		displayName: 'Credits',
+		name: 'coverCredits',
+		type: 'number',
+		typeOptions: { minValue: 1, numberPrecision: 0 },
+		default: 0,
+		required: true,
+		description:
+			'The price Price Covers shows (credits for Make Covers with the same count, redraw_credits for Redraw Cover); another price is refused with the current one',
+		displayOptions: { show: { operation: ['makeCovers', 'redrawCover'] } },
+	},
 ];
 export class Kinetune implements INodeType {
 	description: INodeTypeDescription = {
@@ -4080,8 +7386,8 @@ export class Kinetune implements INodeType {
 		name: 'kinetune',
 		icon: { light: 'file:kinetune.svg', dark: 'file:kinetune.svg' },
 		group: ['transform'],
-		version: [1, 2],
-		defaultVersion: 2,
+		version: [1, 2, 3],
+		defaultVersion: 3,
 		usableAsTool: true,
 		subtitle: '={{$parameter.operation}}',
 		description: 'Quote, render and manage lyric videos, Canvases and music videos',
@@ -4089,3371 +7395,7 @@ export class Kinetune implements INodeType {
 		inputs: [NodeConnectionTypes.Main],
 		outputs: [NodeConnectionTypes.Main],
 		credentials: [{ name: 'kinetuneApi', required: true }],
-		properties: [
-			...operationFields,
-			...generationFields.map(shownWith({ operation: ['quote', 'create'] })),
-			locator('Song', 'songId', 'searchReadySongs', 'a song', {
-				required: true,
-				description:
-					'An analyzed song (status ready); its artist performs the video and needs their character (Start Character)',
-				displayOptions: {
-					show: { operation: ['planMusicVideo', 'castMusicVideo', 'writeMusicVideoIdeas'] },
-				},
-			}),
-			...musicBriefFields
-				.filter((f) => f.name !== 'musicIdeasId' && f.name !== 'musicIdeaIndex')
-				.map(
-					shownWith({ operation: ['planMusicVideo', 'castMusicVideo', 'writeMusicVideoIdeas'] }),
-				),
-			...musicBriefFields
-				.filter((f) => f.name === 'musicIdeasId' || f.name === 'musicIdeaIndex')
-				.map(shownWith({ operation: ['planMusicVideo', 'castMusicVideo'] })),
-			{
-				displayName: 'Ideas',
-				name: 'musicIdeasCount',
-				type: 'options',
-				default: 1,
-				options: [
-					{ name: 'One', value: 1 },
-					{ name: 'Two', value: 2 },
-					{ name: 'Three', value: 3 },
-				],
-				description:
-					'How many ideas to write. Each one is different from the others and from every idea already written for the song.',
-				displayOptions: { show: { operation: ['writeMusicVideoIdeas'] } },
-			},
-			{
-				displayName: 'Credits',
-				name: 'musicIdeasCredits',
-				type: 'number',
-				typeOptions: { minValue: 0, numberPrecision: 0 },
-				default: 0,
-				required: true,
-				description:
-					'The price of that many ideas (List Music Video Ideas: price.counts; price.credits for one). Another price is refused with the current one. Charged once written, nothing if it fails',
-				displayOptions: { show: { operation: ['writeMusicVideoIdeas'] } },
-			},
-			{
-				displayName: 'Wait for the Ideas',
-				name: 'musicIdeasWait',
-				type: 'boolean',
-				default: true,
-				description:
-					'Whether to wait the minute it takes. Off: the answer is the ideas being written; read them with Get Music Video Ideas until their status is ready.',
-				displayOptions: { show: { operation: ['writeMusicVideoIdeas'] } },
-			},
-			{
-				displayName: 'Ideas ID',
-				name: 'ideasId',
-				type: 'string',
-				default: '',
-				required: true,
-				placeholder: 'mvideas_…',
-				description: 'The ideas written together (ideas_id)',
-				displayOptions: { show: { operation: ['getMusicVideoIdeas', 'deleteMusicVideoIdea'] } },
-			},
-			{
-				displayName: 'Idea',
-				name: 'ideaIndex',
-				type: 'number',
-				typeOptions: { minValue: 1, maxValue: 3, numberPrecision: 0 },
-				default: 1,
-				required: true,
-				description: 'Which of them (ideas[].index)',
-				displayOptions: { show: { operation: ['deleteMusicVideoIdea'] } },
-			},
-			{
-				displayName: 'Credits',
-				name: 'musicPlanCredits',
-				type: 'number',
-				typeOptions: { minValue: 0, numberPrecision: 0 },
-				default: 0,
-				required: true,
-				description:
-					'The price of writing the storyboard (List Music Video Drafts: price.credits, for the same model and part of the song): its direction and one picture a shot; a rewrite costs the same. Another price is refused with the current one. Charged once it is written, only the pictures drawn; nothing if it fails',
-				displayOptions: { show: { operation: ['planMusicVideo'] } },
-			},
-			{
-				displayName: 'Wait for the Storyboard',
-				name: 'musicWait',
-				type: 'boolean',
-				default: true,
-				description:
-					'Whether to wait the minute or more it takes. Off: the answer is the storyboard being written; read it with Get Music Video Plan Being Written until its status is ready.',
-				displayOptions: { show: { operation: ['planMusicVideo'] } },
-			},
-			{
-				displayName: 'Revise',
-				name: 'musicRevise',
-				type: 'collection',
-				placeholder: 'Add Revision',
-				default: {},
-				displayOptions: { show: { operation: ['planMusicVideo'] } },
-				description:
-					"Rewrite an earlier plan of this song with a note (the next draft). It keeps that plan's brief: only the fields you set here (left at their defaults, they aren't sent) change it.",
-				options: [
-					{
-						displayName: 'Plan ID',
-						name: 'planId',
-						type: 'string',
-						default: '',
-						placeholder: 'plan_…',
-						description: 'The plan to rewrite',
-					},
-					{
-						displayName: 'Note',
-						name: 'note',
-						type: 'string',
-						typeOptions: { rows: 3 },
-						default: '',
-						description: 'What to change, up to 1000 characters',
-					},
-				],
-			},
-			locator('Song', 'songId', 'searchReadySongs', 'a song', {
-				required: true,
-				description: 'An analyzed song (status ready)',
-				displayOptions: { show: { operation: ['writeMotionVideoIdeas'] } },
-			}),
-			{
-				displayName: 'Direction',
-				name: 'motionDirection',
-				type: 'string',
-				typeOptions: { rows: 3 },
-				default: '',
-				placeholder: 'Neon rain over an empty city; the chorus lifts us above it',
-				description:
-					'Optional, in your words: a world, a feeling, an image, colours, what must happen on a line',
-				displayOptions: { show: { operation: ['writeMotionVideoIdeas'] } },
-			},
-			{
-				displayName: 'Kind',
-				name: 'motionKind',
-				type: 'options',
-				default: '',
-				options: [
-					{
-						name: "Director's Choice",
-						value: '',
-						description: 'The director picks one for each idea',
-					},
-					...MOTION_VIDEO_KINDS,
-				],
-				displayOptions: { show: { operation: ['writeMotionVideoIdeas'] } },
-			},
-			{
-				displayName: 'Outro',
-				name: 'motionOutro',
-				type: 'multiOptions',
-				default: [],
-				description:
-					'End on a release card after the last shot (the song plays on under it), showing these (none: no outro). Free.',
-				options: OUTRO_SHOWS,
-				displayOptions: { show: { operation: ['writeMotionVideoIdeas'] } },
-			},
-			{
-				displayName: 'Visual Style',
-				name: 'motionStyle',
-				type: 'options',
-				default: '',
-				options: [
-					{
-						name: "Director's Choice",
-						value: '',
-						description: 'The director picks one for each idea',
-					},
-					...MUSIC_VIDEO_STYLES,
-				],
-				displayOptions: { show: { operation: ['writeMotionVideoIdeas'] } },
-			},
-			{
-				displayName: 'Artist On Screen',
-				name: 'motionArtistOnScreen',
-				type: 'options',
-				default: '',
-				displayOptions: { show: { operation: ['writeMotionVideoIdeas'] } },
-				description:
-					"Whether the song's artist is in every idea, drawn from their character sheet (they need one), or in none",
-				options: [
-					{ name: 'Director Decides', value: '', description: 'Idea by idea' },
-					{ name: 'On Screen', value: 'on', description: 'In every idea' },
-					{
-						name: 'Off Screen',
-						value: 'off',
-						description: 'In none: the people below as drawn figures, or nobody',
-					},
-				],
-			},
-			{
-				displayName: 'Cast',
-				name: 'motionCastMode',
-				type: 'options',
-				default: '',
-				displayOptions: { show: { operation: ['writeMotionVideoIdeas'] } },
-				description:
-					"Who the ideas cast besides the artist. List Motion Video Drafts: story_people suggests who the song's story names.",
-				options: [
-					{
-						name: 'Director Casts the Story',
-						value: '',
-						description: "The director casts the people of the song's story",
-					},
-					{
-						name: 'Exactly These People',
-						value: 'exact',
-						description: 'All three ideas cast exactly the people below (none: nobody else)',
-					},
-				],
-			},
-			{
-				displayName: 'People',
-				name: 'motionCast',
-				type: 'fixedCollection',
-				typeOptions: { multipleValues: true, maxValue: MOTION_VIDEO_CAST_MAX },
-				default: {},
-				placeholder: 'Add a person',
-				displayOptions: {
-					show: { operation: ['writeMotionVideoIdeas'], motionCastMode: ['exact'] },
-				},
-				description: `Up to ${MOTION_VIDEO_CAST_MAX} people of the song's story, each described by a look or played by one of your saved characters`,
-				options: [
-					{
-						name: 'person',
-						displayName: 'Person',
-						values: [
-							{
-								displayName: 'Who',
-								name: 'who',
-								type: 'string',
-								default: '',
-								placeholder: 'her dad',
-								description: "Who they are in the song's story",
-							},
-							{
-								displayName: 'Look',
-								name: 'look',
-								type: 'string',
-								default: '',
-								placeholder: 'Sixties, grey beard, flannel shirt, work boots',
-								description:
-									'Optional, 10–240 characters: age, skin, hair, build, what they wear. Empty: the director writes it.',
-							},
-							{
-								displayName: 'Character Handle',
-								name: 'character',
-								type: 'string',
-								default: '',
-								placeholder: 'mia-torres',
-								description:
-									'Optional: one of your saved characters (List Characters) plays them, drawn from their sheet instead of a look',
-							},
-						],
-					},
-				],
-			},
-			{
-				displayName: 'Format',
-				name: 'motionAspectRatio',
-				type: 'options',
-				options: MOTION_FORMATS,
-				default: '16:9',
-				description:
-					"The format its pictures are drawn in, and the video's unless others are chosen",
-				displayOptions: { show: { operation: ['writeMotionVideoIdeas'] } },
-			},
-			{
-				displayName: 'Length',
-				name: 'motionLength',
-				type: 'options',
-				default: 'whole',
-				options: [
-					{ name: 'Whole Song', value: 'whole' },
-					{
-						name: 'A Section',
-						value: 'section',
-						description: '8 seconds to 10 minutes of the song',
-					},
-				],
-				displayOptions: { show: { operation: ['writeMotionVideoIdeas'] } },
-			},
-			{
-				displayName: 'Section Start (Seconds)',
-				name: 'motionStart',
-				type: 'number',
-				typeOptions: { minValue: 0, numberPrecision: 1 },
-				default: 0,
-				displayOptions: {
-					show: { operation: ['writeMotionVideoIdeas'], motionLength: ['section'] },
-				},
-			},
-			{
-				displayName: 'Section End (Seconds)',
-				name: 'motionEnd',
-				type: 'number',
-				typeOptions: { minValue: 0, numberPrecision: 1 },
-				default: 60,
-				displayOptions: {
-					show: { operation: ['writeMotionVideoIdeas'], motionLength: ['section'] },
-				},
-			},
-			{
-				displayName: 'Ideas',
-				name: 'motionIdeasCount',
-				type: 'options',
-				default: 1,
-				options: [
-					{ name: 'One', value: 1 },
-					{ name: 'Two', value: 2 },
-					{ name: 'Three', value: 3 },
-				],
-				description:
-					'How many ideas to write. Each one is different from the others and from every idea already written for the song.',
-				displayOptions: { show: { operation: ['writeMotionVideoIdeas'] } },
-			},
-			{
-				displayName: 'Credits',
-				name: 'motionIdeasCredits',
-				type: 'number',
-				typeOptions: { minValue: 0, numberPrecision: 0 },
-				default: 0,
-				required: true,
-				description:
-					'The price of that many ideas (List Motion Video Drafts: price.counts; price.credits for one). Another price is refused with the current one. The most it can cost: charged what its AI calls really cost, nothing if it fails',
-				displayOptions: { show: { operation: ['writeMotionVideoIdeas'] } },
-			},
-			{
-				displayName: 'Revise',
-				name: 'motionRevise',
-				type: 'collection',
-				placeholder: 'Add Revision',
-				default: {},
-				displayOptions: { show: { operation: ['writeMotionVideoIdeas'] } },
-				description:
-					"More ideas following an earlier plan of this song, with what to change. It keeps that plan's brief: only the fields set here change it.",
-				options: [
-					{
-						displayName: 'Plan ID',
-						name: 'planId',
-						type: 'string',
-						default: '',
-						placeholder: 'mplan_…',
-						description: 'The plan to write more ideas for',
-					},
-					{
-						displayName: 'Note',
-						name: 'note',
-						type: 'string',
-						typeOptions: { rows: 3 },
-						default: '',
-						description: 'What to change, up to 1000 characters',
-					},
-				],
-			},
-			{
-				displayName: 'Motion Video Plan ID',
-				name: 'motionPlanId',
-				type: 'string',
-				default: '',
-				required: true,
-				placeholder: 'mplan_…',
-				displayOptions: {
-					show: {
-						operation: [
-							'castMotionVideo',
-							'getMotionVideoPlan',
-							'writeMotionVideoScore',
-							'writeMotionVideoBoard',
-							'setMotionVideoShotPicture',
-							'editMotionVideo',
-							'drawMotionVideo',
-							'reviseMotionVideoShot',
-							'getMotionVideoPreview',
-							'deleteMotionVideoIdea',
-							'listMotionVideoVersions',
-							'deleteMotionVideoVersion',
-						],
-					},
-				},
-			},
-			{
-				displayName: 'Motion Video Version ID',
-				name: 'motionVersionId',
-				type: 'string',
-				default: '',
-				required: true,
-				placeholder: 'mplan_…',
-				description:
-					'The version to delete (versions[].ID, from List Motion Video Storyboard Versions)',
-				displayOptions: { show: { operation: ['deleteMotionVideoVersion'] } },
-			},
-			{
-				displayName: 'Shot',
-				name: 'motionShot',
-				type: 'number',
-				typeOptions: { minValue: 1, numberPrecision: 0 },
-				default: 1,
-				required: true,
-				description: 'Which shot of its score (score.shots[].index)',
-				displayOptions: {
-					show: { operation: ['reviseMotionVideoShot', 'setMotionVideoShotPicture'] },
-				},
-			},
-			{
-				displayName: 'Picture',
-				name: 'motionShotPicture',
-				type: 'string',
-				default: '',
-				required: true,
-				placeholder: 'p2',
-				description:
-					"One of the plan's pictures, by its ID in pictures: p1… the idea's, k1… the artist's kit pictures",
-				displayOptions: { show: { operation: ['setMotionVideoShotPicture'] } },
-			},
-			{
-				displayName: 'Edit (JSON)',
-				name: 'motionEdit',
-				type: 'json',
-				default: '{\n  "shots": [],\n  "look": {},\n  "lyrics": null\n}',
-				required: true,
-				description:
-					'The whole edit: shots, look and lyrics, as score holds them in Get Motion Video Preview, with what changed. Lyrics null or left out: no captions. Card: the release card it ends on (null: none; left out: as it is).',
-				displayOptions: { show: { operation: ['editMotionVideo'] } },
-			},
-			{
-				displayName: 'Edited From',
-				name: 'motionEditAt',
-				type: 'string',
-				default: '',
-				placeholder: '2026-12-02T15:04:05.000Z',
-				description:
-					"Optional: the plan's updated_at the edit was made from (Get Motion Video Plan). When the draft changed since, nothing is saved.",
-				displayOptions: { show: { operation: ['editMotionVideo'] } },
-			},
-			{
-				displayName: 'New Picture',
-				name: 'motionShotNewPicture',
-				type: 'boolean',
-				default: false,
-				description:
-					'Whether the note describes a new picture for that shot (only on a storyboard not drawn yet; drawn with the others)',
-				displayOptions: { show: { operation: ['reviseMotionVideoShot'] } },
-			},
-			{
-				displayName: 'Note',
-				name: 'motionShotNote',
-				type: 'string',
-				typeOptions: { rows: 2 },
-				default: '',
-				required: true,
-				placeholder: 'Slower, and let the city lights blur as the chorus opens',
-				description:
-					"What should change in that shot, in your words, up to 300 characters. When the director can't change it and keep it on the music, nothing is charged: say it another way.",
-				displayOptions: { show: { operation: ['reviseMotionVideoShot'] } },
-			},
-			{
-				displayName: 'Credits',
-				name: 'motionShotCredits',
-				type: 'number',
-				typeOptions: { minValue: 0, numberPrecision: 0 },
-				default: 0,
-				required: true,
-				description:
-					'The price of a change (Get Motion Video Plan: revise_credits). Another price is refused with the current one. The most it can cost: charged what its AI calls really cost, nothing if it fails',
-				displayOptions: { show: { operation: ['reviseMotionVideoShot'] } },
-			},
-			{
-				displayName: 'Idea',
-				name: 'motionIdea',
-				type: 'number',
-				typeOptions: { minValue: 1, maxValue: 3, numberPrecision: 0 },
-				default: 1,
-				required: true,
-				description:
-					"Which of the plan's ideas (ideas[].index; from List Motion Video Drafts, an idea's index with its plan_id as the plan)",
-				displayOptions: {
-					show: {
-						operation: [
-							'castMotionVideo',
-							'writeMotionVideoScore',
-							'writeMotionVideoBoard',
-							'deleteMotionVideoIdea',
-						],
-					},
-				},
-			},
-			{
-				displayName: 'Credits',
-				name: 'motionScoreCredits',
-				type: 'number',
-				typeOptions: { minValue: 0, numberPrecision: 0 },
-				default: 0,
-				required: true,
-				description:
-					"That idea's price (Get Motion Video Plan: ideas[].score_credits). Another price is refused with the current one. The most it can cost: charged what its AI calls really cost, nothing if it fails",
-				displayOptions: { show: { operation: ['writeMotionVideoScore'] } },
-			},
-			{
-				displayName: 'Credits',
-				name: 'motionBoardCredits',
-				type: 'number',
-				typeOptions: { minValue: 0, numberPrecision: 0 },
-				default: 0,
-				required: true,
-				description:
-					"That idea's storyboard price (Get Motion Video Plan: ideas[].board_credits). Another price is refused with the current one. The most it can cost: charged what its AI calls really cost, nothing if it fails",
-				displayOptions: { show: { operation: ['writeMotionVideoBoard'] } },
-			},
-			{
-				displayName: 'Change',
-				name: 'motionBoardNote',
-				type: 'string',
-				typeOptions: { rows: 2 },
-				default: '',
-				placeholder: 'More variety in the chorus',
-				description:
-					'Optional: write the whole storyboard again with this change, in your words, on a new draft (use its ID)',
-				displayOptions: { show: { operation: ['writeMotionVideoBoard'] } },
-			},
-			{
-				displayName: 'Credits',
-				name: 'motionDrawCredits',
-				type: 'number',
-				typeOptions: { minValue: 0, numberPrecision: 0 },
-				default: 0,
-				required: true,
-				description:
-					"The plan's draw price (Get Motion Video Plan: draw_credits). Another price is refused with the current one. The most it can cost: charged what its AI calls really cost, nothing if it fails",
-				displayOptions: { show: { operation: ['drawMotionVideo'] } },
-			},
-			{
-				displayName: 'Wait Until Written',
-				name: 'motionWait',
-				type: 'boolean',
-				default: true,
-				description:
-					'Whether to wait the minutes it takes. Off: the answer is the plan being written; read it with Get Motion Video Plan until its status is ready.',
-				displayOptions: {
-					show: {
-						operation: [
-							'writeMotionVideoIdeas',
-							'writeMotionVideoScore',
-							'writeMotionVideoBoard',
-							'drawMotionVideo',
-							'reviseMotionVideoShot',
-						],
-					},
-				},
-			},
-			{
-				displayName: 'Price For',
-				name: 'draftsPriceFor',
-				type: 'collection',
-				placeholder: 'Add Field',
-				default: {},
-				displayOptions: { show: { operation: ['listMusicVideoDrafts'] } },
-				description:
-					'The storyboard the price is for: its model, kind and part of the song (the default model, Performance and the whole song when left out)',
-				options: [
-					{
-						displayName: 'Category',
-						name: 'category',
-						type: 'options',
-						options: MUSIC_VIDEO_CATEGORIES,
-						default: 'performance',
-						description: 'The kind of video: its pace sets how many shots a viewer sees',
-					},
-					{
-						displayName: 'Model',
-						name: 'model',
-						type: 'options',
-						options: MUSIC_VIDEO_MODELS,
-						default: 'one-take',
-						description: 'The model the storyboard is for; it sets how many shots are priced',
-					},
-					{
-						displayName: 'Start (Seconds)',
-						name: 'startSeconds',
-						type: 'number',
-						typeOptions: { minValue: 0 },
-						default: 0,
-						description: 'With End: where the part of the song starts',
-					},
-					{
-						displayName: 'End (Seconds)',
-						name: 'endSeconds',
-						type: 'number',
-						typeOptions: { minValue: 0 },
-						default: 0,
-						description: 'Where it ends; 0: the whole song',
-					},
-				],
-			},
-			{
-				displayName: 'Write ID',
-				name: 'writeId',
-				type: 'string',
-				default: '',
-				required: true,
-				placeholder: 'write_…',
-				description: 'The storyboard being written, from Plan Music Video with Wait off',
-				displayOptions: { show: { operation: ['getMusicVideoPlanWrite'] } },
-			},
-			{
-				displayName: 'Plan ID',
-				name: 'planId',
-				type: 'string',
-				default: '',
-				required: true,
-				placeholder: 'plan_…',
-				displayOptions: {
-					show: {
-						operation: [
-							'getMusicVideoPlan',
-							'getMusicVideoStoryboard',
-							'deleteMusicVideoPlan',
-							'swapMusicVideoPlace',
-							'listMusicVideoFrames',
-							'checkMusicVideoModel',
-							'switchMusicVideoModel',
-							'listMusicVideoPictures',
-							'drawMusicVideoPictures',
-							'dropMusicVideoAngle',
-							'listMusicVideoVersions',
-							'deleteMusicVideoVersion',
-						],
-					},
-				},
-			},
-			{
-				displayName: 'Version ID',
-				name: 'versionId',
-				type: 'string',
-				default: '',
-				required: true,
-				placeholder: 'plan_…',
-				description: 'The version to delete (versions[].ID)',
-				displayOptions: { show: { operation: ['deleteMusicVideoVersion'] } },
-			},
-			{
-				displayName: 'Model',
-				name: 'switchModel',
-				type: 'options',
-				options: MUSIC_VIDEO_MODELS,
-				default: 'seedance-2-5',
-				required: true,
-				description: 'The model to keep the storyboard with',
-				displayOptions: { show: { operation: ['checkMusicVideoModel', 'switchMusicVideoModel'] } },
-			},
-			{
-				displayName: 'Angle',
-				name: 'anglePlace',
-				type: 'number',
-				typeOptions: { minValue: 1, numberPrecision: 0 },
-				default: 1,
-				required: true,
-				description: "The angle's number in the plan (places[].index)",
-				displayOptions: { show: { operation: ['dropMusicVideoAngle'] } },
-			},
-			{
-				displayName: 'Pictures',
-				name: 'planPictures',
-				type: 'string',
-				default: '',
-				placeholder: 'place:3, outfit:1, prop:2',
-				description:
-					'The pictures to draw (pictures[].key from List Storyboard Pictures), comma-separated; empty: every one not drawn yet',
-				displayOptions: { show: { operation: ['drawMusicVideoPictures'] } },
-			},
-			{
-				displayName: 'Draw Again',
-				name: 'picturesRedraw',
-				type: 'boolean',
-				default: false,
-				description: 'Whether to draw the pictures named again (paid again)',
-				displayOptions: { show: { operation: ['drawMusicVideoPictures'] } },
-			},
-			{
-				displayName: 'Draw Them',
-				name: 'picturesConfirm',
-				type: 'boolean',
-				default: false,
-				description: 'Whether to draw them now (spends credits); off, only the price is returned',
-				displayOptions: { show: { operation: ['drawMusicVideoPictures'] } },
-			},
-			{
-				displayName: 'Credits',
-				name: 'picturesCredits',
-				type: 'number',
-				typeOptions: { minValue: 0, numberPrecision: 0 },
-				default: 0,
-				description: 'The price shown (credits); another price is refused with the current one',
-				displayOptions: {
-					show: { operation: ['drawMusicVideoPictures'], picturesConfirm: [true] },
-				},
-			},
-			{
-				displayName: 'Place',
-				name: 'place',
-				type: 'number',
-				typeOptions: { minValue: 1, numberPrecision: 0 },
-				default: 1,
-				required: true,
-				description: "The place's number in the plan (places[].index)",
-				displayOptions: { show: { operation: ['swapMusicVideoPlace'] } },
-			},
-			{
-				displayName: 'Stock Photo ID',
-				name: 'stockId',
-				type: 'string',
-				default: '',
-				required: true,
-				description: 'A stock photo of the same kind of place, with no people (Search Stock)',
-				displayOptions: { show: { operation: ['swapMusicVideoPlace'] } },
-			},
-			{
-				displayName: 'Quote ID',
-				name: 'quoteId',
-				type: 'string',
-				default: '',
-				required: true,
-				displayOptions: { show: { operation: ['create'] } },
-				description: 'The quote_id returned by Quote Video with the same inputs',
-			},
-			{
-				displayName: 'Delete',
-				name: 'draftScope',
-				type: 'options',
-				options: [
-					{ name: 'One Draft', value: 'one' },
-					{
-						name: 'All Drafts',
-						value: 'all',
-						description: 'Every draft of yours in the workspace, narrowed below',
-					},
-				],
-				default: 'one',
-				displayOptions: { show: { operation: ['deleteVideoDrafts'] } },
-			},
-			{
-				displayName: 'Draft ID',
-				name: 'draftId',
-				type: 'string',
-				default: '',
-				required: true,
-				description: 'From List Video Drafts',
-				displayOptions: { show: { operation: ['deleteVideoDrafts'], draftScope: ['one'] } },
-			},
-			{
-				displayName: 'Only Song ID',
-				name: 'draftSongId',
-				type: 'string',
-				default: '',
-				description: "Only this song's drafts (left empty: every song)",
-				displayOptions: { show: { operation: ['deleteVideoDrafts'], draftScope: ['all'] } },
-			},
-			{
-				displayName: 'Only Kind',
-				name: 'draftType',
-				type: 'options',
-				options: [
-					{ name: 'Canvas', value: 'canvas' },
-					{ name: 'Every Kind', value: '' },
-					{ name: 'Lyric Video', value: 'lyric-video' },
-					{ name: 'Motion Video', value: 'motion-video' },
-					{ name: 'Music Video', value: 'music-video' },
-				],
-				default: '',
-				displayOptions: { show: { operation: ['deleteVideoDrafts'], draftScope: ['all'] } },
-			},
-			{
-				displayName: 'Video ID',
-				name: 'videoId',
-				type: 'string',
-				default: '',
-				required: true,
-				displayOptions: {
-					show: {
-						operation: [
-							'get',
-							'cancel',
-							'retry',
-							'unmark',
-							'deleteVideo',
-							'reviseMusicVideoShot',
-							'priceMusicVideoRevision',
-							'getMusicVideoEdit',
-							'editMusicVideo',
-							'saveMusicVideoLook',
-							'shareVideo',
-							'unshareVideo',
-						],
-					},
-				},
-			},
-			{
-				displayName: 'I Have the Right to Show the People in It Publicly',
-				name: 'shareRightsConfirmed',
-				type: 'boolean',
-				default: false,
-				description:
-					'Whether the person confirmed they have the right to show the artist and everyone in it publicly; a music video is refused without it',
-				displayOptions: { show: { operation: ['shareVideo'] } },
-			},
-			{
-				displayName: 'Kinetune May Post It on Its Socials',
-				name: 'shareSocials',
-				type: 'boolean',
-				default: false,
-				description:
-					'Whether the person also lets Kinetune post it on TikTok, Instagram, YouTube and X, crediting them',
-				displayOptions: { show: { operation: ['shareVideo'] } },
-			},
-			{
-				displayName: 'Credit Handle',
-				name: 'shareCreditHandle',
-				type: 'string',
-				default: '',
-				placeholder: '@yourhandle',
-				description:
-					'The @handle to credit on the socials (letters, digits, dots and underscores, up to 30)',
-				displayOptions: { show: { operation: ['shareVideo'], shareSocials: [true] } },
-			},
-			{
-				displayName: 'Music Video Look ID',
-				name: 'musicVideoLookId',
-				type: 'string',
-				default: '',
-				required: true,
-				placeholder: 'mvlook_…',
-				displayOptions: { show: { operation: ['getMusicVideoLook', 'deleteMusicVideoLook'] } },
-			},
-			{
-				displayName: 'Which Looks',
-				name: 'musicVideoLookScope',
-				type: 'options',
-				default: 'all',
-				options: [
-					{ name: 'All', value: 'all' },
-					{ name: 'Community', value: 'community' },
-					{ name: 'Mine', value: 'mine' },
-				],
-				displayOptions: { show: { operation: ['listMusicVideoLooks'] } },
-			},
-			{
-				displayName: 'Edit (JSON)',
-				name: 'musicEdit',
-				type: 'json',
-				default: '{\n  "cuts": []\n}',
-				required: true,
-				description:
-					'The whole edit, as edit in Get Music Video Edit, with what changed: cuts, look, trim, card and fade. In a cut, plays {from, to} keeps that part of its shot, slowed to fill the cut.',
-				displayOptions: { show: { operation: ['editMusicVideo'] } },
-			},
-			{
-				displayName: 'Edited From',
-				name: 'musicEditAt',
-				type: 'string',
-				default: '',
-				placeholder: '2026-12-02T15:04:05.000Z',
-				description:
-					'Optional: the updated_at the edit was read with (Get Music Video Edit). When it changed since, nothing is saved.',
-				displayOptions: { show: { operation: ['editMusicVideo'] } },
-			},
-			{
-				displayName: 'Shot',
-				name: 'revisedShot',
-				type: 'number',
-				default: 1,
-				typeOptions: { minValue: 1 },
-				required: true,
-				description: "The shot to change (its index in the video's shots)",
-				displayOptions: { show: { operation: ['reviseMusicVideoShot'] } },
-			},
-			{
-				displayName: 'Note',
-				name: 'revisionNote',
-				type: 'string',
-				typeOptions: { rows: 3 },
-				default: '',
-				required: true,
-				description: "What should change, in the artist's words",
-				displayOptions: { show: { operation: ['reviseMusicVideoShot'] } },
-			},
-			{
-				displayName: 'More Shots',
-				name: 'moreRevisedShots',
-				type: 'fixedCollection',
-				typeOptions: { multipleValues: true },
-				default: {},
-				placeholder: 'Add a shot',
-				description:
-					'Optional: more shots to change in the same revision, each with its own note (up to 12 shots in all, each once): one plan, one new version',
-				displayOptions: { show: { operation: ['reviseMusicVideoShot'] } },
-				options: [
-					{
-						name: 'shot',
-						displayName: 'Shot',
-						values: [
-							{
-								displayName: 'Shot',
-								name: 'shot',
-								type: 'number',
-								default: 1,
-								typeOptions: { minValue: 1, numberPrecision: 0 },
-								description: "The shot to change (its index in the video's shots)",
-							},
-							{
-								displayName: 'Note',
-								name: 'note',
-								type: 'string',
-								typeOptions: { rows: 2 },
-								default: '',
-								description: "What should change, in the artist's words",
-							},
-						],
-					},
-				],
-			},
-			locator('Song', 'listSongId', 'searchSongs', 'a song', {
-				description: "Only this song's videos; leave empty for all",
-				displayOptions: { show: { operation: ['listVideos'] } },
-			}),
-			locator('Except Song', 'listExceptSongId', 'searchSongs', 'a song', {
-				description:
-					"Every song's videos but this one's (a lyric video's music videos of other songs); leave empty for all",
-				displayOptions: { show: { operation: ['listVideos'] } },
-			}),
-			{
-				displayName: 'Type',
-				name: 'listType',
-				type: 'options',
-				options: [
-					{ name: 'Any', value: '' },
-					{ name: 'Canvas (Spotify)', value: 'canvas' },
-					{ name: 'Lyric Video', value: 'lyric-video' },
-					{ name: 'Motion Video', value: 'motion-video' },
-					{ name: 'Music Video', value: 'music-video' },
-				],
-				default: '',
-				displayOptions: { show: { operation: ['listVideos'] } },
-			},
-			locator('Artist', 'listArtistId', 'searchArtists', 'an artist', {
-				description: "Only videos of this artist's songs; leave empty for all",
-				displayOptions: { show: { operation: ['listVideos'] } },
-			}),
-			{
-				displayName: 'Search',
-				name: 'search',
-				type: 'string',
-				default: '',
-				placeholder: 'Song, artist or Look',
-				description: 'Only videos whose song title, artist name, Look name or ID contains this',
-				displayOptions: { show: { operation: ['listVideos'] } },
-			},
-			{
-				displayName: 'Status',
-				name: 'listStatus',
-				type: 'options',
-				options: [
-					{ name: 'Any', value: '' },
-					{ name: 'Cancelled', value: 'cancelled' },
-					{ name: 'Delivered', value: 'completed' },
-					{ name: 'Failed', value: 'failed' },
-					{ name: 'In Production', value: 'processing' },
-					{ name: 'Queued', value: 'queued' },
-				],
-				default: '',
-				displayOptions: { show: { operation: ['listVideos'] } },
-			},
-			{
-				displayName: 'In Clip Folder',
-				name: 'listInFolder',
-				type: 'string',
-				default: '',
-				placeholder: 'folder_…',
-				description:
-					'A clip folder ID: each music video says In Folder, whether it is already cut into it (Import Clips: Your Music Video)',
-				displayOptions: { show: { operation: ['listVideos'] } },
-			},
-			{
-				displayName: 'Quote ID',
-				name: 'listQuoteId',
-				type: 'string',
-				default: '',
-				description: 'Only the videos this quote made (none until it is used)',
-				displayOptions: { show: { operation: ['listVideos'] } },
-			},
-			{
-				displayName: 'Limit',
-				name: 'listLimit',
-				type: 'number',
-				typeOptions: { minValue: 1, maxValue: 100 },
-				default: 50,
-				displayOptions: { show: { operation: ['listVideos'] } },
-			},
-			{
-				displayName: 'Cursor',
-				name: 'listCursor',
-				type: 'string',
-				default: '',
-				description: 'Next_cursor from the previous page; leave empty for the first page',
-				displayOptions: { show: { operation: ['listVideos'] } },
-			},
-			{
-				displayName: 'New Name',
-				name: 'newName',
-				type: 'string',
-				default: '',
-				required: true,
-				displayOptions: { show: { operation: ['renameArtist', 'renameSong'] } },
-			},
-			{
-				displayName: 'Workspace Name',
-				name: 'organizationName',
-				type: 'string',
-				default: '',
-				required: true,
-				placeholder: 'Night Shift Records',
-				description:
-					'2 to 80 characters. The key keeps acting for its own workspace: choose a plan in the new one and create an API key there to work in it.',
-				displayOptions: { show: { operation: ['createOrganization'] } },
-			},
-			{
-				displayName: 'Workspace Type',
-				name: 'organizationType',
-				type: 'options',
-				options: [
-					{ name: 'Artist (One Artist and Its Songs)', value: 'artist' },
-					{ name: 'Label or Team (a Roster of Artists)', value: 'label' },
-					{ name: 'Creator (Projects, a Performer Optional)', value: 'creator' },
-				],
-				default: 'label',
-				displayOptions: { show: { operation: ['createOrganization'] } },
-			},
-			{
-				displayName: 'New Name',
-				name: 'organizationNewName',
-				type: 'string',
-				default: '',
-				description: 'Leave empty to keep the name',
-				displayOptions: { show: { operation: ['updateOrganization'] } },
-			},
-			{
-				displayName: 'Type',
-				name: 'organizationNewType',
-				type: 'options',
-				options: [
-					{ name: 'Keep', value: '' },
-					{ name: 'Artist', value: 'artist' },
-					{ name: 'Label', value: 'label' },
-					{ name: 'Creator', value: 'creator' },
-				],
-				default: '',
-				description:
-					'An artist workspace holds one artist; a label can become one only while it has one artist or none',
-				displayOptions: { show: { operation: ['updateOrganization'] } },
-			},
-			{
-				displayName: 'Invite Code',
-				name: 'referralCode',
-				type: 'string',
-				default: '',
-				required: true,
-				placeholder: 'ninavale',
-				description: 'The code, or the whole invite link, a friend gave you',
-				displayOptions: { show: { operation: ['claimReferralCode'] } },
-			},
-			{
-				displayName: 'Artist Name',
-				name: 'artistName',
-				type: 'string',
-				default: '',
-				required: true,
-				displayOptions: { show: { operation: ['createArtist'] } },
-			},
-			locator('Artist', 'artistId', 'searchArtists', 'an artist', {
-				description: "Leave empty in an artist workspace: its songs are its artist's",
-				displayOptions: { show: { operation: ['createSong'] } },
-			}),
-			locator('Artist', 'artistId', 'searchArtists', 'an artist', {
-				required: true,
-				displayOptions: {
-					show: {
-						operation: [
-							'setArtistImage',
-							'removeArtistImage',
-							'getArtist',
-							'renameArtist',
-							'archiveArtist',
-							'linkArtist',
-							'listReleasedSongs',
-							'importSongs',
-						],
-					},
-				},
-			}),
-			{
-				displayName: 'Artist Name or Link',
-				name: 'catalogQuery',
-				type: 'string',
-				default: '',
-				required: true,
-				placeholder: 'Nina Kazora',
-				description: 'The full name the artist releases under, or their Apple Music artist link',
-				displayOptions: { show: { operation: ['findArtistInCatalog'] } },
-			},
-			{
-				displayName: 'Catalog Artist ID',
-				name: 'catalogArtistId',
-				type: 'string',
-				default: '',
-				required: true,
-				description: 'The ID from Find Artist in Catalog',
-				displayOptions: { show: { operation: ['linkArtist'] } },
-			},
-			{
-				displayName: 'Artist Authorization Confirmed',
-				name: 'catalogConfirmed',
-				type: 'boolean',
-				default: false,
-				description:
-					'Whether the user confirmed they are the selected artist or authorized to manage their releases',
-				displayOptions: { show: { operation: ['linkArtist'] } },
-			},
-			{
-				displayName: 'Search Released Songs',
-				name: 'releasedQuery',
-				type: 'string',
-				default: '',
-				description: 'Part of a title or release name',
-				displayOptions: { show: { operation: ['listReleasedSongs'] } },
-			},
-			{
-				displayName: 'Track IDs',
-				name: 'trackIds',
-				type: 'string',
-				default: '',
-				required: true,
-				placeholder: '6817595861, 6816549264',
-				description:
-					"The released songs to bring in, comma-separated (List Released Songs: ID). Only the artist's own songs.",
-				displayOptions: { show: { operation: ['importSongs'] } },
-			},
-			{
-				displayName: 'Import ID',
-				name: 'importId',
-				type: 'string',
-				default: '',
-				required: true,
-				placeholder: 'import_…',
-				displayOptions: {
-					show: { operation: ['getSongImport', 'addSongImportAudio', 'cancelSongImport'] },
-				},
-			},
-			{
-				displayName: 'Import Status',
-				name: 'importStatus',
-				type: 'options',
-				default: '',
-				options: [
-					{ name: 'Any', value: '' },
-					{ name: 'Done', value: 'done' },
-					{ name: 'Failed', value: 'failed' },
-					{ name: 'Fetching', value: 'fetching' },
-					{ name: 'Queued', value: 'queued' },
-				],
-				displayOptions: { show: { operation: ['listSongImports'] } },
-			},
-			// Music lists: search, filters and paging, as the API takes them (q, status, sort, limit, offset).
-			locator('Artist', 'artistId', 'searchArtists', 'an artist', {
-				description: "Only this artist's songs; leave empty for all",
-				displayOptions: { show: { operation: ['listSongs'] } },
-			}),
-			{
-				displayName: 'Search',
-				name: 'search',
-				type: 'string',
-				default: '',
-				placeholder: 'Part of the name',
-				description: 'Only artists whose name contains this',
-				displayOptions: { show: { operation: ['listArtists'] } },
-			},
-			{
-				displayName: 'Search',
-				name: 'search',
-				type: 'string',
-				default: '',
-				placeholder: 'Part of the title or artist name',
-				description: 'Only songs whose title or artist name contains this',
-				displayOptions: { show: { operation: ['listSongs'] } },
-			},
-			{
-				displayName: 'Analysis Status',
-				name: 'songStatus',
-				type: 'options',
-				options: [
-					{ name: 'Any', value: '' },
-					{ name: 'Failed', value: 'failed' },
-					{ name: 'Pending', value: 'pending' },
-					{ name: 'Processing', value: 'processing' },
-					{ name: 'Ready', value: 'ready', description: 'Analyzed: usable for videos' },
-				],
-				default: '',
-				displayOptions: { show: { operation: ['listSongs'] } },
-			},
-			{
-				displayName: 'Parts For',
-				name: 'partsFor',
-				type: 'options',
-				options: [
-					{ name: 'Lyric Video', value: 8, description: 'Parts of 8 seconds and longer' },
-					{
-						name: 'Music Video',
-						value: 15,
-						description: 'Parts of 15 seconds and longer; long sections cut into clips no shorter',
-					},
-				],
-				default: 8,
-				description:
-					"The analysis lists where a video can start and end without cutting a word (parts, default_part): pass one as a video's trim",
-				displayOptions: { show: { operation: ['songAnalysis'] } },
-			},
-			{
-				displayName: 'Sort',
-				name: 'songSort',
-				type: 'options',
-				options: [
-					{ name: 'Title', value: 'title', description: 'By artist, then title' },
-					{ name: 'Newest', value: 'newest', description: 'Latest uploads first' },
-				],
-				default: 'title',
-				displayOptions: { show: { operation: ['listSongs'] } },
-			},
-			{
-				displayName: 'Include Videos',
-				name: 'includeVideos',
-				type: 'boolean',
-				default: false,
-				description:
-					"Whether each song also returns its lyric videos, Canvases and music videos (ready, in production, the newest one's poster) and your own draft of each",
-				displayOptions: { show: { operation: ['listSongs'] } },
-			},
-			{
-				displayName: 'Limit',
-				name: 'listLimit',
-				type: 'number',
-				typeOptions: { minValue: 1, maxValue: 100 },
-				default: 50,
-				description: 'Max number of results to return',
-				displayOptions: { show: { operation: ['listArtists', 'listSongs'] } },
-			},
-			{
-				displayName: 'Offset',
-				name: 'listOffset',
-				type: 'number',
-				typeOptions: { minValue: 0, numberPrecision: 0 },
-				default: 0,
-				description: 'How many results to skip: add the limit to get the next page',
-				displayOptions: { show: { operation: ['listArtists', 'listSongs'] } },
-			},
-			{
-				displayName: 'Mode',
-				name: 'characterMode',
-				type: 'options',
-				default: 'generate',
-				options: [
-					{
-						name: 'Generate From Photos',
-						value: 'generate',
-						description:
-							'1 to 6 photos of the person; the sheet is drawn for credits (needs a plan)',
-					},
-					{
-						name: 'Add a Finished Sheet',
-						value: 'add',
-						description: 'One sheet, kept as it is, free (works without a plan)',
-					},
-					{
-						name: 'Camera Shots',
-						value: 'camera',
-						description:
-							'The six shots of Take from camera in order (or the three head shots); cut out and laid out as a sheet, free (works without a plan)',
-					},
-					{
-						name: 'Describe a Made-Up Person',
-						value: 'describe',
-						description:
-							'No photos: a made-up person of any age from a description, drawn for credits (needs a plan) and kept AI-made',
-					},
-				],
-				displayOptions: { show: { operation: ['startCharacter'] } },
-			},
-			{
-				displayName: 'Description',
-				name: 'characterDescription',
-				type: 'string',
-				typeOptions: { rows: 4 },
-				default: '',
-				required: true,
-				placeholder: 'Late twenties, tall and athletic. A short silver bob, freckles…',
-				description:
-					'Who they are: looks, age, build, hair, style (10 to 600 characters). A made-up person of any age, never a real or famous person.',
-				displayOptions: { show: { operation: ['startCharacter'], characterMode: ['describe'] } },
-			},
-			{
-				displayName: 'Image Binary Properties',
-				name: 'characterBinaryProperties',
-				type: 'string',
-				default: 'photo',
-				required: true,
-				placeholder: 'photo1,photo2',
-				description:
-					'Comma-separated binary properties holding the photos (1 to 6), or the one sheet',
-				displayOptions: {
-					show: { operation: ['startCharacter'] },
-					hide: { characterMode: ['describe'] },
-				},
-			},
-			{
-				displayName: 'I Have the Rights to These Images',
-				name: 'characterRights',
-				type: 'boolean',
-				default: false,
-				required: true,
-				description:
-					'Whether you have the rights to use these images of this person; uploads are refused without it',
-				displayOptions: {
-					show: { operation: ['startCharacter'] },
-					hide: { characterMode: ['describe'] },
-				},
-			},
-			{
-				displayName: 'Character ID',
-				name: 'faceCheckCharacterId',
-				type: 'string',
-				default: '',
-				required: true,
-				placeholder: 'kit_…',
-				displayOptions: {
-					show: { operation: ['getFaceCheck', 'startFaceCheck', 'withdrawFaceCheck'] },
-				},
-			},
-			{
-				displayName: 'Model',
-				name: 'faceCheckModel',
-				type: 'options',
-				options: MUSIC_VIDEO_MODELS,
-				default: 'seedance-2-5',
-				required: true,
-				description:
-					'The music video model the face check is for (Get Options: models[].face_check); one check covers every model that shares it',
-				displayOptions: {
-					show: { operation: ['getFaceCheck', 'startFaceCheck', 'withdrawFaceCheck'] },
-				},
-			},
-			{
-				displayName: 'The Person Agreed to the Face Check',
-				name: 'faceCheckConsent',
-				type: 'boolean',
-				default: false,
-				required: true,
-				description:
-					'Whether the person shown agreed to Kinetune checking their face and keeping it to match their pictures (kinetune.com/privacy, Face checks); refused without it',
-				displayOptions: { show: { operation: ['startFaceCheck'] } },
-			},
-			{
-				displayName: 'Request ID',
-				name: 'characterRequestId',
-				type: 'string',
-				default: '',
-				required: true,
-				placeholder: 'charreq_…',
-				displayOptions: {
-					show: {
-						operation: [
-							'getCharacterRequest',
-							'drawCharacterSheet',
-							'keepCharacter',
-							'discardCharacterRequest',
-						],
-					},
-				},
-			},
-			{
-				displayName: 'Credits',
-				name: 'characterCredits',
-				type: 'number',
-				typeOptions: { minValue: 1, numberPrecision: 0 },
-				default: 20,
-				required: true,
-				description: 'The price shown (Get Character Request: price.credits)',
-				displayOptions: { show: { operation: ['drawCharacterSheet'] } },
-			},
-			{
-				displayName: 'Outfit',
-				name: 'characterOutfit',
-				type: 'string',
-				default: '',
-				description:
-					'The base outfit line (empty: the one read from the photos); always drawn plain',
-				displayOptions: { show: { operation: ['drawCharacterSheet'] } },
-			},
-			{
-				displayName: 'Note',
-				name: 'characterNote',
-				type: 'string',
-				default: '',
-				description: 'What to change when drawing again',
-				displayOptions: { show: { operation: ['drawCharacterSheet'] } },
-			},
-			{
-				displayName: 'Artist ID',
-				name: 'characterArtistId',
-				type: 'string',
-				default: '',
-				placeholder: 'artist_…',
-				description: 'It is this artist (or leave empty and give a name: cast)',
-				displayOptions: { show: { operation: ['keepCharacter', 'listCharacters'] } },
-			},
-			{
-				displayName: 'Characters',
-				name: 'characterListScope',
-				type: 'options',
-				default: 'artist',
-				options: [
-					{ name: "The Artist's Own Character", value: 'artist' },
-					{
-						name: "In the Artist's Kit",
-						value: 'owner',
-						description: 'Their own character and the people kept for them',
-					},
-					{
-						name: "For the Artist's Videos",
-						value: 'for',
-						description: 'Theirs first, then those other artists shared',
-					},
-				],
-				description: 'Which characters of the artist to list (with an Artist ID)',
-				displayOptions: { show: { operation: ['listCharacters'] } },
-			},
-			{
-				displayName: 'Name',
-				name: 'characterName',
-				type: 'string',
-				default: '',
-				description: "A cast member's name (when it isn't an artist)",
-				displayOptions: { show: { operation: ['keepCharacter'] } },
-			},
-			{
-				displayName: 'Kit Of (Artist ID)',
-				name: 'characterOwnerId',
-				type: 'string',
-				default: '',
-				placeholder: 'artist_…',
-				description:
-					"A cast member: the artist whose kit they go in (empty: the workspace's only artist, else its first, shared)",
-				displayOptions: { show: { operation: ['keepCharacter'] } },
-			},
-			{
-				displayName: 'Share With All Artists',
-				name: 'kitShared',
-				type: 'boolean',
-				default: false,
-				description: "Whether every other artist's videos can use it too",
-				displayOptions: { show: { operation: ['keepCharacter', 'addKitPiece'] } },
-			},
-			{
-				displayName: "Replace the Artist's Character",
-				name: 'characterReplace',
-				type: 'boolean',
-				default: false,
-				displayOptions: { show: { operation: ['keepCharacter'] } },
-			},
-			{
-				displayName: 'Person',
-				name: 'characterPerson',
-				type: 'options',
-				default: '',
-				options: [
-					{ name: 'Not Said (Counts as Real)', value: '' },
-					{ name: 'Real Person (Seedance Needs Their Face Check)', value: 'real' },
-					{ name: 'AI-Made, Looks Like No Real Person', value: 'ai' },
-				],
-				description:
-					'Whether the character shows a real person or an AI-made one; for a kit piece, characters only',
-				displayOptions: { show: { operation: ['keepCharacter', 'updateKitPiece'] } },
-			},
-			// Clips: the library's and your folders'.
-			{
-				displayName: 'Clip Moods',
-				name: 'clipMoods',
-				type: 'string',
-				default: '',
-				placeholder: 'city,golden',
-				description: 'Stock collection IDs from Get Options (clip_moods), comma-separated',
-				displayOptions: { show: { operation: ['listClips'] } },
-			},
-			{
-				displayName: 'Clip Folders',
-				name: 'clipFolders',
-				type: 'string',
-				default: '',
-				placeholder: 'folder_…',
-				description: 'Your clip folder IDs (List Clip Folders), comma-separated',
-				displayOptions: { show: { operation: ['listClips'] } },
-			},
-			{
-				displayName: 'Prompt',
-				name: 'clipPrompt',
-				type: 'string',
-				typeOptions: { rows: 2 },
-				default: '',
-				placeholder: 'A diner at 3am, rain on the window',
-				description: 'What it shows (3 to 500 characters). Optional with Idea From.',
-				displayOptions: { show: { operation: ['generateClips'] } },
-			},
-			{
-				displayName: 'Idea From',
-				name: 'clipFrom',
-				type: 'options',
-				options: [
-					{ name: 'Only the Prompt', value: '' },
-					{ name: 'The Song', value: 'song', description: 'What the song is about' },
-					{
-						name: 'The Cover',
-						value: 'cover',
-						description: "The cover's world, with the cover as the reference",
-					},
-				],
-				default: '',
-				displayOptions: { show: { operation: ['generateClips'] } },
-			},
-			{
-				displayName: 'Song ID',
-				name: 'clipSongId',
-				type: 'string',
-				default: '',
-				placeholder: 'song_…',
-				description: 'The song it is for (needed with Idea From or With)',
-				displayOptions: { show: { operation: ['generateClips'] } },
-			},
-			{
-				displayName: 'With',
-				name: 'clipWith',
-				type: 'string',
-				default: '',
-				placeholder: 'artist',
-				description:
-					"Who appears: empty for nobody, artist (the song's artist, from their character) or a cast character's ID (kit_…)",
-				displayOptions: { show: { operation: ['generateClips'] } },
-			},
-			{
-				displayName: 'Video Model',
-				name: 'clipModel',
-				type: 'string',
-				default: '',
-				placeholder: 'bytedance/seedance-v1.0-pro',
-				description:
-					"The video model's ID from Get Options (video_models.clips). Empty: the default model.",
-				displayOptions: { show: { operation: ['generateClips'], clipKind: ['video'] } },
-			},
-			{
-				displayName: 'Video Quality',
-				name: 'clipQuality',
-				type: 'options',
-				options: [
-					{ name: 'Standard', value: 'standard' },
-					{ name: 'High', value: 'high' },
-				],
-				default: 'standard',
-				description:
-					'Used when Video Model is empty: Standard is the default model, High the dearest one offered',
-				displayOptions: { show: { operation: ['generateClips'], clipKind: ['video'] } },
-			},
-			{
-				displayName: 'Style',
-				name: 'clipStyle',
-				type: 'options',
-				options: [{ name: 'As the Prompt Says', value: '' }, ...GENERATE_STYLES],
-				default: '',
-				description: 'How it moves and feels: shapes the motion, camera and pace',
-				displayOptions: { show: { operation: ['generateClips'] } },
-			},
-			{
-				displayName: 'Made to Loop',
-				name: 'clipLoop',
-				type: 'boolean',
-				default: false,
-				description:
-					'Whether the video starts and ends on the same frame: a seamless Drift for a Canvas',
-				displayOptions: { show: { operation: ['generateClips'], clipKind: ['video'] } },
-			},
-			{
-				displayName: 'Kind',
-				name: 'clipKind',
-				type: 'options',
-				options: [
-					{ name: 'Picture', value: 'image' },
-					{ name: 'Video Clip', value: 'video' },
-				],
-				default: 'video',
-				displayOptions: { show: { operation: ['generateClips'] } },
-			},
-			{
-				displayName: 'Shape',
-				name: 'clipGenerateShape',
-				type: 'options',
-				options: [
-					{ name: 'Tall', value: 'tall' },
-					{ name: 'Wide', value: 'wide' },
-				],
-				default: 'tall',
-				displayOptions: { show: { operation: ['generateClips'] } },
-			},
-			{
-				displayName: 'Folder ID',
-				name: 'clipGenerateFolderId',
-				type: 'string',
-				default: '',
-				placeholder: 'folder_…',
-				description: 'The clip folder they land in (List Clip Folders). Empty: your AI folder.',
-				displayOptions: { show: { operation: ['generateClips'] } },
-			},
-			{
-				displayName: 'How Many',
-				name: 'clipCount',
-				type: 'number',
-				typeOptions: { minValue: 1, maxValue: 4, numberPrecision: 0 },
-				default: 1,
-				description: '1 to 4',
-				displayOptions: { show: { operation: ['generateClips'] } },
-			},
-			{
-				displayName: 'Credits',
-				name: 'clipCredits',
-				type: 'number',
-				typeOptions: { minValue: 0, numberPrecision: 0 },
-				default: 0,
-				description:
-					'0: only the price (quote.credits). The price shown: they are made in the background (Get Clip Folder on the returned folder_id), each charged once it is a clip. Needs a plan',
-				displayOptions: { show: { operation: ['generateClips'] } },
-			},
-			{
-				displayName: 'Collection ID',
-				name: 'clipMoodId',
-				type: 'string',
-				default: '',
-				required: true,
-				placeholder: 'city',
-				description: 'A Stock collection ID from Get Options (clip_moods)',
-				displayOptions: { show: { operation: ['browseClipMood'] } },
-			},
-			{
-				displayName: 'Shape',
-				name: 'clipBrowseShape',
-				type: 'options',
-				options: BROWSE_SHAPES,
-				default: 'both',
-				description: 'Tall or wide clips only',
-				displayOptions: { show: { operation: ['browseClipMood'] } },
-			},
-			{
-				displayName: 'Energy',
-				name: 'clipEnergy',
-				type: 'options',
-				options: BROWSE_ENERGIES,
-				default: 'all',
-				description: "The collection's calmest, middle or liveliest third",
-				displayOptions: { show: { operation: ['browseClipMood'] } },
-			},
-			{
-				displayName: 'Sort',
-				name: 'clipSort',
-				type: 'options',
-				options: BROWSE_SORTS,
-				default: 'best',
-				displayOptions: { show: { operation: ['browseClipMood'] } },
-			},
-			{
-				displayName: 'Offset',
-				name: 'clipOffset',
-				type: 'number',
-				typeOptions: { minValue: 0, numberPrecision: 0 },
-				default: 0,
-				description: "Where the page starts: the last page's next_offset",
-				displayOptions: { show: { operation: ['browseClipMood'] } },
-			},
-			{
-				displayName: 'Limit',
-				name: 'clipLimit',
-				type: 'number',
-				typeOptions: { minValue: 1, maxValue: 120, numberPrecision: 0 },
-				default: 60,
-				description: 'Max number of results to return',
-				displayOptions: { show: { operation: ['browseClipMood'] } },
-			},
-			{
-				displayName: 'Clip ID',
-				name: 'clipId',
-				type: 'string',
-				default: '',
-				required: true,
-				placeholder: 'clip_…',
-				displayOptions: {
-					show: {
-						operation: ['deleteClip', 'similarClips', 'clipRebound', 'clipSteady', 'clipBestSpot'],
-					},
-				},
-			},
-			{
-				displayName: 'Start (Seconds)',
-				name: 'reboundAt',
-				type: 'number',
-				typeOptions: { minValue: 0, maxValue: 600, numberPrecision: 1 },
-				default: 0,
-				description: 'Where in the clip it starts',
-				displayOptions: { show: { operation: ['clipRebound'] } },
-			},
-			{
-				displayName: 'Forward (Seconds)',
-				name: 'reboundHalf',
-				type: 'number',
-				typeOptions: { minValue: 1.5, maxValue: 4, numberPrecision: 1 },
-				default: 4,
-				description: 'How long it plays forward, 1.5 to 4 (the loop is twice that)',
-				displayOptions: { show: { operation: ['clipRebound'] } },
-			},
-			{
-				displayName: 'Speed',
-				name: 'reboundSpeed',
-				type: 'options',
-				options: [0.25, 0.5, 0.75, 1, 1.5, 2].map((v) => ({ name: v + '×', value: v })),
-				default: 1,
-				displayOptions: { show: { operation: ['clipRebound'] } },
-			},
-			{
-				displayName: 'Steady',
-				name: 'reboundSteady',
-				type: 'boolean',
-				default: false,
-				description: "Whether it is made from the clip's stabilised copy",
-				displayOptions: { show: { operation: ['clipRebound'] } },
-			},
-			{
-				displayName: 'Window (Seconds)',
-				name: 'loopSpan',
-				type: 'number',
-				typeOptions: { minValue: 0.5, maxValue: 60, numberPrecision: 2 },
-				default: 4,
-				description:
-					'How much of the clip the loop plays before it starts again, in seconds of the clip',
-				displayOptions: { show: { operation: ['clipBestSpot'] } },
-			},
-			{
-				displayName: 'Crossfade (Seconds)',
-				name: 'loopSeam',
-				type: 'number',
-				typeOptions: { minValue: 0, maxValue: 4, numberPrecision: 2 },
-				default: 0.75,
-				description: 'How much more it plays into the crossfade, in seconds of the clip',
-				displayOptions: { show: { operation: ['clipBestSpot'] } },
-			},
-			{
-				displayName: 'Import ID',
-				name: 'clipImportId',
-				type: 'string',
-				default: '',
-				required: true,
-				placeholder: 'import_…',
-				description: 'A failed import from Get Clip Folder',
-				displayOptions: { show: { operation: ['retryClipImport', 'dismissClipImport'] } },
-			},
-			{
-				displayName: 'How Many',
-				name: 'clipSimilarLimit',
-				type: 'number',
-				typeOptions: { minValue: 1, maxValue: 48, numberPrecision: 0 },
-				default: 24,
-				description: '1 to 48',
-				displayOptions: { show: { operation: ['similarClips'] } },
-			},
-			{
-				displayName: 'Preset Name',
-				name: 'canvasPresetName',
-				type: 'string',
-				default: '',
-				required: true,
-				placeholder: 'Night drive',
-				description: 'Up to 60 characters',
-				displayOptions: { show: { operation: ['saveCanvasPreset', 'renameCanvasPreset'] } },
-			},
-			{
-				displayName: 'Look (JSON)',
-				name: 'canvasPresetLook',
-				type: 'json',
-				default: '{\n  "loop": "drift",\n  "seconds": 8\n}',
-				required: true,
-				description:
-					'Loop, seconds, cut, crossfade, camera, fade, fill, fill_colour, speed, grade, grade_amount, effects, light, atmosphere (as List Canvas Presets shows them); left out: their defaults',
-				displayOptions: { show: { operation: ['saveCanvasPreset'] } },
-			},
-			{
-				displayName: 'Preset ID',
-				name: 'canvasPresetId',
-				type: 'string',
-				default: '',
-				required: true,
-				placeholder: 'preset_…',
-				displayOptions: { show: { operation: ['renameCanvasPreset', 'deleteCanvasPreset'] } },
-			},
-			{
-				displayName: 'Folder Name',
-				name: 'clipFolderName',
-				type: 'string',
-				default: '',
-				required: true,
-				placeholder: 'On stage',
-				description: 'Up to 60 characters',
-				displayOptions: { show: { operation: ['createClipFolder'] } },
-			},
-			{
-				displayName: 'Folder ID',
-				name: 'clipFolderId',
-				type: 'string',
-				default: '',
-				required: true,
-				placeholder: 'folder_…',
-				displayOptions: {
-					show: {
-						operation: [
-							'getClipFolder',
-							'renameClipFolder',
-							'deleteClipFolder',
-							'importClips',
-							'moveClips',
-						],
-					},
-				},
-			},
-			{
-				displayName: 'Clip IDs',
-				name: 'clipIds',
-				type: 'string',
-				default: '',
-				required: true,
-				placeholder: 'clip_…, clip_…',
-				description: 'Your clips to move, comma-separated (1–200)',
-				displayOptions: { show: { operation: ['moveClips'] } },
-			},
-			{
-				displayName: 'Clip IDs',
-				name: 'analyzeClipIds',
-				type: 'string',
-				default: '',
-				required: true,
-				placeholder: 'clip_…, clip_…',
-				description: 'The clips a preview shows, comma-separated (1–200)',
-				displayOptions: { show: { operation: ['analyzeClips'] } },
-			},
-			{
-				displayName: 'Words Behind the Subject',
-				name: 'analyzeBehind',
-				type: 'boolean',
-				default: false,
-				description: 'Whether the words go behind the subject (makes the mattes too)',
-				displayOptions: { show: { operation: ['analyzeClips'] } },
-			},
-			{
-				displayName: 'New Name',
-				name: 'clipFolderName',
-				type: 'string',
-				default: '',
-				required: true,
-				description: 'Up to 60 characters',
-				displayOptions: { show: { operation: ['renameClipFolder'] } },
-			},
-			{
-				displayName: 'Import From',
-				name: 'clipImportSource',
-				type: 'options',
-				options: [
-					{
-						name: 'Link',
-						value: 'url',
-						description: 'A YouTube, TikTok or Instagram link, up to 20 minutes',
-					},
-					{
-						name: 'File URL',
-						value: 'file',
-						description: 'A video or photo sent with Create Upload URL (its file_url)',
-					},
-					{
-						name: 'Stock Video',
-						value: 'stock',
-						description: 'A video from Search Stock (Kind: Video)',
-					},
-					{
-						name: 'Your Music Video',
-						value: 'musicVideo',
-						description:
-							'One of your delivered music videos, cut at its shots (its end card left out)',
-					},
-				],
-				default: 'url',
-				description: 'Only clips you have the rights to. Free; counts toward your storage.',
-				displayOptions: { show: { operation: ['importClips'] } },
-			},
-			{
-				displayName: 'Link',
-				name: 'clipImportUrl',
-				type: 'string',
-				default: '',
-				required: true,
-				placeholder: 'https://www.youtube.com/watch?v=…',
-				displayOptions: { show: { operation: ['importClips'], clipImportSource: ['url'] } },
-			},
-			{
-				displayName: 'File URL',
-				name: 'clipImportFileUrl',
-				type: 'string',
-				default: '',
-				required: true,
-				placeholder: 'https://…',
-				displayOptions: { show: { operation: ['importClips'], clipImportSource: ['file'] } },
-			},
-			{
-				displayName: 'Stock Video ID',
-				name: 'clipImportStockId',
-				type: 'string',
-				default: '',
-				required: true,
-				placeholder: '3571264',
-				displayOptions: { show: { operation: ['importClips'], clipImportSource: ['stock'] } },
-			},
-			{
-				displayName: 'Music Video ID',
-				name: 'clipImportVideoId',
-				type: 'string',
-				default: '',
-				required: true,
-				description: 'A delivered music video (List Videos: Type Music Video, Status Delivered)',
-				displayOptions: { show: { operation: ['importClips'], clipImportSource: ['musicVideo'] } },
-			},
-			{
-				displayName: 'Kind',
-				name: 'stockKind',
-				type: 'options',
-				options: [
-					{ name: 'Photo', value: 'photo' },
-					{ name: 'Video', value: 'video' },
-				],
-				default: 'photo',
-				displayOptions: { show: { operation: ['searchStock'] } },
-			},
-			{
-				displayName: 'Search',
-				name: 'stockQuery',
-				type: 'string',
-				default: '',
-				required: true,
-				placeholder: 'foggy pine forest',
-				displayOptions: { show: { operation: ['searchStock'] } },
-			},
-			{
-				displayName: 'Orientation',
-				name: 'stockOrientation',
-				type: 'options',
-				options: [
-					{ name: 'Portrait', value: 'portrait', description: 'For 9:16 and 1:1, and Canvases' },
-					{ name: 'Landscape', value: 'landscape', description: 'When 16:9 is among the formats' },
-				],
-				default: 'portrait',
-				displayOptions: { show: { operation: ['searchStock'] } },
-			},
-			{
-				displayName: 'Canvas Length (Seconds)',
-				name: 'stockSeconds',
-				type: 'number',
-				typeOptions: { minValue: 0, maxValue: 8, numberPrecision: 0 },
-				default: 0,
-				description:
-					'Videos for a Canvas: only clips long enough for a loop this long (5–8). Leave 0 for clips to import.',
-				displayOptions: { show: { operation: ['searchStock'], stockKind: ['video'] } },
-			},
-			{
-				displayName: 'Page',
-				name: 'stockPage',
-				type: 'number',
-				typeOptions: { minValue: 1, maxValue: 50, numberPrecision: 0 },
-				default: 1,
-				description: '24 results a page',
-				displayOptions: { show: { operation: ['searchStock'] } },
-			},
-			{
-				displayName: 'Idea',
-				name: 'ideaTitle',
-				type: 'string',
-				default: '',
-				required: true,
-				placeholder: 'Export a 15-second cut of the hook for TikTok',
-				description: 'The idea in one line (6–120 characters)',
-				displayOptions: { show: { operation: ['suggestIdea'] } },
-			},
-			{
-				displayName: 'Details',
-				name: 'ideaBody',
-				type: 'string',
-				typeOptions: { rows: 3 },
-				default: '',
-				description: 'Optional: how you would use it (up to 2,000 characters)',
-				displayOptions: { show: { operation: ['suggestIdea'] } },
-			},
-			{
-				displayName: 'About',
-				name: 'ideaArea',
-				type: 'options',
-				options: [
-					{ name: 'Whole App', value: 'everything' },
-					{ name: 'Lyric Videos', value: 'lyric-video' },
-					{ name: 'Canvases', value: 'canvas' },
-					{ name: 'Music Videos', value: 'music-video' },
-				],
-				default: 'everything',
-				displayOptions: { show: { operation: ['suggestIdea'] } },
-			},
-			{
-				displayName: 'Idea ID',
-				name: 'ideaId',
-				type: 'string',
-				default: '',
-				required: true,
-				placeholder: 'idea_…',
-				displayOptions: {
-					show: {
-						operation: ['getIdea', 'voteForIdea', 'removeIdeaVote', 'followIdea', 'unfollowIdea'],
-					},
-				},
-			},
-			{
-				displayName: 'Search',
-				name: 'ideaSearch',
-				type: 'string',
-				default: '',
-				description: 'Words in the title or details',
-				displayOptions: { show: { operation: ['listIdeas'] } },
-			},
-			{
-				displayName: 'Sort',
-				name: 'ideaSort',
-				type: 'options',
-				options: [
-					{ name: 'Most Voted', value: 'top' },
-					{ name: 'Newest', value: 'new' },
-				],
-				default: 'top',
-				displayOptions: { show: { operation: ['listIdeas'] } },
-			},
-			{
-				displayName: 'Status',
-				name: 'ideaStatus',
-				type: 'options',
-				options: [
-					{ name: 'Any', value: '' },
-					{ name: 'Declined', value: 'declined' },
-					{ name: 'In Progress', value: 'in_progress' },
-					{ name: 'Open', value: 'open' },
-					{ name: 'Planned', value: 'planned' },
-					{ name: 'Shipped', value: 'shipped' },
-					{ name: 'Under Review', value: 'under_review' },
-				],
-				default: '',
-				displayOptions: { show: { operation: ['listIdeas'] } },
-			},
-			{
-				displayName: 'About',
-				name: 'ideaListArea',
-				type: 'options',
-				options: [
-					{ name: 'Any', value: '' },
-					{ name: 'Canvases', value: 'canvas' },
-					{ name: 'Lyric Videos', value: 'lyric-video' },
-					{ name: 'Music Videos', value: 'music-video' },
-					{ name: 'Whole App', value: 'everything' },
-				],
-				default: '',
-				displayOptions: { show: { operation: ['listIdeas'] } },
-			},
-			{
-				displayName: 'Only Yours',
-				name: 'ideaYours',
-				type: 'boolean',
-				default: false,
-				description: 'Whether to list only the ones you suggested or voted for',
-				displayOptions: { show: { operation: ['listIdeas'] } },
-			},
-			{
-				displayName: 'Limit',
-				name: 'ideaLimit',
-				type: 'number',
-				typeOptions: { minValue: 1, maxValue: 100 },
-				default: 30,
-				displayOptions: { show: { operation: ['listIdeas'] } },
-			},
-			{
-				displayName: 'Cursor',
-				name: 'ideaCursor',
-				type: 'string',
-				default: '',
-				description: 'Next_cursor from the previous page; leave empty for the first page',
-				displayOptions: { show: { operation: ['listIdeas'] } },
-			},
-			// The artist image: from a binary property or a link.
-			// Artist pages and profiles.
-			locator('Artist', 'artistId', 'searchArtists', 'an artist', {
-				required: true,
-				displayOptions: {
-					show: {
-						operation: [
-							'listArtistProfiles',
-							'addArtistProfile',
-							'reorderArtistProfiles',
-							'updateArtistProfile',
-							'removeArtistProfile',
-							'discoverArtistProfiles',
-							'confirmAllArtistProfiles',
-							'getArtistPage',
-							'updateArtistPage',
-							'previewArtistPage',
-							'publishArtistPage',
-							'unpublishArtistPage',
-							'getArtistPageStats',
-							'claimArtistHandle',
-						],
-					},
-				},
-			}),
-			locator('Artist', 'artistId', 'searchArtists', 'an artist', {
-				description:
-					"Optional: the artist's own address counts as free, and suggestions come from their name",
-				displayOptions: { show: { operation: ['checkHandle'] } },
-			}),
-			{
-				displayName: 'Link',
-				name: 'profileUrl',
-				type: 'string',
-				default: '',
-				required: true,
-				placeholder: 'https://www.instagram.com/novalane',
-				description:
-					"The artist's page on any service (https); the service is recognised from the address",
-				displayOptions: { show: { operation: ['addArtistProfile'] } },
-			},
-			{
-				displayName: 'Service',
-				name: 'profilePlatform',
-				type: 'string',
-				default: '',
-				placeholder: 'bandsintown',
-				description: "Optional: the service ID when the address alone doesn't say it",
-				displayOptions: { show: { operation: ['addArtistProfile'] } },
-			},
-			{
-				displayName: 'Title',
-				name: 'profileTitle',
-				type: 'string',
-				default: '',
-				placeholder: 'Tour dates',
-				description: 'Optional: shown on the page instead of the service name',
-				displayOptions: { show: { operation: ['addArtistProfile'] } },
-			},
-			{
-				displayName: 'Profile IDs in Order',
-				name: 'profileOrder',
-				type: 'string',
-				default: '',
-				required: true,
-				placeholder: 'link_…, link_…',
-				description: 'Profile IDs, first to last, comma-separated (List Artist Profiles: ID)',
-				displayOptions: { show: { operation: ['reorderArtistProfiles'] } },
-			},
-			{
-				displayName: 'Profile ID',
-				name: 'profileId',
-				type: 'string',
-				default: '',
-				required: true,
-				description: 'From List Artist Profiles',
-				displayOptions: { show: { operation: ['updateArtistProfile', 'removeArtistProfile'] } },
-			},
-			{
-				displayName: 'Changes',
-				name: 'profileChanges',
-				type: 'collection',
-				placeholder: 'Add Change',
-				default: {},
-				displayOptions: { show: { operation: ['updateArtistProfile'] } },
-				options: [
-					{
-						displayName: 'Confirmed',
-						name: 'confirmed',
-						type: 'boolean',
-						default: true,
-						description:
-							'Whether the user says this found profile is theirs. Never confirm one on their behalf.',
-					},
-					{
-						displayName: 'Link',
-						name: 'url',
-						type: 'string',
-						default: '',
-						description:
-							'A corrected link: automatic searches leave the profile alone from then on',
-					},
-					{
-						displayName: 'Position',
-						name: 'position',
-						type: 'number',
-						typeOptions: { minValue: 0 },
-						default: 0,
-						description: 'Its place in the list, from 0',
-					},
-					{
-						displayName: 'State',
-						name: 'state',
-						type: 'options',
-						options: [
-							{ name: 'Shown', value: 'shown' },
-							{ name: 'Hidden', value: 'hidden' },
-						],
-						default: 'shown',
-						description: 'Hidden keeps it off the page',
-					},
-					{
-						displayName: 'Title',
-						name: 'title',
-						type: 'string',
-						default: '',
-						description: 'Shown instead of the service name; empty removes it',
-					},
-				],
-			},
-			{
-				displayName: 'Theme',
-				name: 'pageTheme',
-				type: 'options',
-				options: [
-					{ name: 'Keep', value: '' },
-					{ name: 'Neon', value: 'neon' },
-					{ name: 'Paper', value: 'paper' },
-					{ name: 'Stage', value: 'stage' },
-					{ name: 'Studio', value: 'studio' },
-				],
-				default: '',
-				displayOptions: { show: { operation: ['updateArtistPage'] } },
-			},
-			{
-				displayName: 'Genres',
-				name: 'pageGenres',
-				type: 'string',
-				default: '',
-				placeholder: 'Alt-pop, Indie',
-				description: 'Up to 5, comma-separated; leave empty to keep them',
-				displayOptions: { show: { operation: ['updateArtistPage'] } },
-			},
-			{
-				displayName: 'Place',
-				name: 'pagePlace',
-				type: 'string',
-				default: '',
-				placeholder: 'Montréal',
-				description: 'Where the artist is from; leave empty to keep it',
-				displayOptions: { show: { operation: ['updateArtistPage'] } },
-			},
-			// eslint-disable-next-line @n8n/community-nodes/open-ended-node-fields -- sections, buttons and social are nested lists the API owns; the common fields are typed above
-			{
-				displayName: 'More Page Fields (JSON)',
-				name: 'pageJson',
-				type: 'json',
-				default: '{}',
-				description:
-					'Any other draft fields as the API takes them: sections (replaces the whole list, in page order), accent, background, font, buttons, layout, name, photo, social, tracking. Fields set above win.',
-				displayOptions: { show: { operation: ['updateArtistPage'] } },
-			},
-			{
-				displayName: 'Days',
-				name: 'statsDays',
-				type: 'number',
-				typeOptions: { minValue: 1, maxValue: 365 },
-				default: 30,
-				description: 'The period: up to 30 without the page extras, a year with them',
-				displayOptions: { show: { operation: ['getArtistPageStats'] } },
-			},
-			{
-				displayName: 'Address',
-				name: 'handle',
-				type: 'string',
-				default: '',
-				required: true,
-				placeholder: 'novalane',
-				description:
-					'The page address without kinetune.com/@: 3 to 30 lowercase letters, numbers, . and _.',
-				displayOptions: { show: { operation: ['claimArtistHandle', 'checkHandle'] } },
-			},
-			{
-				displayName: 'Take From My Profile',
-				name: 'takeFromProfile',
-				type: 'boolean',
-				default: false,
-				description:
-					'Whether to move the address here when it is your own username (Check Page Address: problem yours); your creator profile gets a new username',
-				displayOptions: { show: { operation: ['claimArtistHandle'] } },
-			},
-			{
-				displayName: 'Image From',
-				name: 'artistImageSource',
-				type: 'options',
-				options: [
-					{ name: 'Binary Property', value: 'binary' },
-					{ name: 'Link', value: 'url' },
-				],
-				default: 'binary',
-				displayOptions: { show: { operation: ['setArtistImage'] } },
-			},
-			{
-				displayName: 'Image Binary Property',
-				name: 'artistImageBinaryProperty',
-				type: 'string',
-				default: 'data',
-				required: true,
-				description: 'JPEG, PNG or WebP, at least 512 px on its short side, up to 15 MB',
-				displayOptions: { show: { operation: ['setArtistImage'], artistImageSource: ['binary'] } },
-			},
-			{
-				displayName: 'Image URL',
-				name: 'artistImageUrl',
-				type: 'string',
-				default: '',
-				required: true,
-				placeholder: 'https://…',
-				displayOptions: { show: { operation: ['setArtistImage'], artistImageSource: ['url'] } },
-			},
-			{
-				displayName: 'Crop',
-				name: 'pictureCrop',
-				type: 'collection',
-				placeholder: 'Add Crop Value',
-				default: {},
-				displayOptions: { show: { operation: ['setArtistImage'] } },
-				description: 'The square to keep, in fractions of the image. Leave empty to center it.',
-				options: [
-					{
-						displayName: 'Left (X)',
-						name: 'x',
-						type: 'number',
-						typeOptions: { minValue: 0, maxValue: 1, numberPrecision: 4 },
-						default: 0,
-						description: 'Left edge as a fraction of the image width',
-					},
-					{
-						displayName: 'Top (Y)',
-						name: 'y',
-						type: 'number',
-						typeOptions: { minValue: 0, maxValue: 1, numberPrecision: 4 },
-						default: 0,
-						description: 'Top edge as a fraction of the image height',
-					},
-					{
-						displayName: 'Size',
-						name: 'size',
-						type: 'number',
-						typeOptions: { minValue: 0.1, maxValue: 1, numberPrecision: 4 },
-						default: 1,
-						description: "Side of the square as a fraction of the image's short side",
-					},
-				],
-			},
-			// The kit: an artist's outfits, the workspace's places and props.
-			// The kit: every piece is in one artist's kit, and serves the others once shared.
-			locator('Artist', 'kitArtistId', 'searchArtists', 'an artist', {
-				description: "What this artist's songs can use; leave empty for every piece",
-				displayOptions: { show: { operation: ['listKit'] } },
-			}),
-			{
-				displayName: 'Pieces',
-				name: 'kitListScope',
-				type: 'options',
-				default: 'for',
-				options: [
-					{
-						name: "For the Artist's Songs",
-						value: 'for',
-						description: 'Theirs first, then those other artists shared',
-					},
-					{ name: "Only the Artist's Kit", value: 'own' },
-				],
-				displayOptions: { show: { operation: ['listKit'] } },
-			},
-			{
-				displayName: 'Kind',
-				name: 'kitListKind',
-				type: 'options',
-				options: [
-					{ name: 'Any', value: '' },
-					{ name: 'Outfit', value: 'outfit' },
-					{ name: 'Place', value: 'place' },
-					{ name: 'Prop', value: 'prop' },
-				],
-				default: '',
-				displayOptions: { show: { operation: ['listKit'] } },
-			},
-			{
-				displayName: 'Search',
-				name: 'kitSearch',
-				type: 'string',
-				default: '',
-				placeholder: 'Part of the name, handle or description',
-				description: 'Only pieces whose name, @handle or description contains this',
-				displayOptions: { show: { operation: ['listKit'] } },
-			},
-			{
-				displayName: 'Limit',
-				name: 'kitLimit',
-				type: 'number',
-				typeOptions: { minValue: 0, maxValue: 100 },
-				default: 0,
-				description: 'Max number of pieces to return (0: every piece)',
-				displayOptions: { show: { operation: ['listKit'] } },
-			},
-			{
-				displayName: 'Offset',
-				name: 'kitOffset',
-				type: 'number',
-				typeOptions: { minValue: 0, numberPrecision: 0 },
-				default: 0,
-				description: 'How many pieces to skip: add the limit to get the next page',
-				displayOptions: { show: { operation: ['listKit'] } },
-			},
-			{
-				displayName: 'Kind',
-				name: 'kitKind',
-				type: 'options',
-				options: [
-					{ name: 'Outfit', value: 'outfit', description: 'What an artist wears' },
-					{
-						name: 'Place',
-						value: 'place',
-						description: 'Where it happens, best with nobody in it',
-					},
-					{
-						name: 'Prop',
-						value: 'prop',
-						description: 'What they hold, or what stands in the shot',
-					},
-				],
-				default: 'prop',
-				displayOptions: { show: { operation: ['addKitPiece', 'describeKitPiece'] } },
-			},
-			locator('Artist', 'kitArtistId', 'searchArtists', 'an artist', {
-				required: true,
-				description: 'The artist the outfit is for',
-				displayOptions: { show: { operation: ['addKitPiece'], kitKind: ['outfit'] } },
-			}),
-			locator('Kit Of', 'kitArtistId', 'searchArtists', 'an artist', {
-				description:
-					"The artist whose kit it goes in (empty: the workspace's only artist, else its first, shared)",
-				displayOptions: { show: { operation: ['addKitPiece'], kitKind: ['place', 'prop'] } },
-			}),
-			locator('Kit Of', 'kitArtistId', 'searchArtists', 'an artist', {
-				required: true,
-				description: 'The artist whose kit it goes in (an outfit is theirs)',
-				displayOptions: { show: { operation: ['describeKitPiece'] } },
-			}),
-			{
-				displayName: 'Name',
-				name: 'kitName',
-				type: 'string',
-				default: '',
-				required: true,
-				placeholder: 'Chrome mic',
-				displayOptions: { show: { operation: ['addKitPiece', 'describeKitPiece'] } },
-			},
-			{
-				displayName: 'What It Looks Like',
-				name: 'kitDescribeText',
-				type: 'string',
-				typeOptions: { rows: 3 },
-				default: '',
-				required: true,
-				placeholder: 'A neon-lit diner at night, red vinyl booths, rain on the windows',
-				description:
-					'Plain words, 10–300 characters: a place is drawn empty, an outfit laid out with nobody wearing it, a prop alone. Kept as its description.',
-				displayOptions: { show: { operation: ['describeKitPiece'] } },
-			},
-			{
-				displayName: 'Image From',
-				name: 'kitSource',
-				type: 'options',
-				options: [
-					{ name: 'Binary Property', value: 'binary' },
-					{ name: 'Link', value: 'url' },
-					{ name: 'Stock Photo', value: 'stock', description: 'From Search Stock, credited' },
-				],
-				default: 'binary',
-				displayOptions: { show: { operation: ['addKitPiece'] } },
-			},
-			{
-				displayName: 'Image Binary Property',
-				name: 'kitBinaryProperty',
-				type: 'string',
-				default: 'data',
-				required: true,
-				description: 'JPEG, PNG or WebP, at least 512 px on its short side',
-				displayOptions: { show: { operation: ['addKitPiece'], kitSource: ['binary'] } },
-			},
-			{
-				displayName: 'Image URL',
-				name: 'kitFileUrl',
-				type: 'string',
-				default: '',
-				required: true,
-				placeholder: 'https://…',
-				displayOptions: { show: { operation: ['addKitPiece'], kitSource: ['url'] } },
-			},
-			{
-				displayName: 'Stock Photo ID',
-				name: 'kitStockId',
-				type: 'string',
-				default: '',
-				required: true,
-				displayOptions: { show: { operation: ['addKitPiece'], kitSource: ['stock'] } },
-			},
-			{
-				displayName: 'I Have the Rights to This Image',
-				name: 'kitRights',
-				type: 'boolean',
-				default: false,
-				required: true,
-				displayOptions: { show: { operation: ['addKitPiece'], kitSource: ['binary', 'url'] } },
-			},
-			{
-				displayName: 'Kit Piece ID',
-				name: 'kitId',
-				type: 'string',
-				default: '',
-				required: true,
-				placeholder: 'kit_…',
-				displayOptions: {
-					show: {
-						operation: ['getKitPiece', 'updateKitPiece', 'deleteKitPiece', 'drawPlaceAngles'],
-					},
-				},
-			},
-			{
-				displayName: 'Angles',
-				name: 'kitAngles',
-				type: 'multiOptions',
-				default: ['three-quarter', 'side', 'low'],
-				options: [
-					{ name: 'Corner', value: 'corner', description: 'From a far corner, on the diagonal' },
-					{ name: 'Detail', value: 'detail', description: 'Close on one object or texture' },
-					{ name: 'Framed', value: 'framed', description: 'Through a doorway or something near' },
-					{ name: 'High', value: 'high', description: 'From up high, looking down' },
-					{ name: 'Low', value: 'low', description: 'Near the floor, looking up' },
-					{ name: 'Overhead', value: 'overhead', description: 'Straight down from above' },
-					{ name: 'Reverse', value: 'reverse', description: 'Turned round, facing the other way' },
-					{ name: 'Side', value: 'side', description: 'Across it, in profile' },
-					{
-						name: 'Three-Quarter',
-						value: 'three-quarter',
-						description: 'Round to one side, in depth',
-					},
-					{ name: 'Wide', value: 'wide', description: 'The whole set, pulled far back' },
-				],
-				description:
-					'Which angles of the place to draw, one or more (each is one picture, priced in credits)',
-				displayOptions: { show: { operation: ['drawPlaceAngles'] } },
-			},
-			{
-				displayName: 'Draw Them',
-				name: 'kitAnglesConfirm',
-				type: 'boolean',
-				default: false,
-				description: 'Whether to draw them now (spends credits); off, only the price is returned',
-				displayOptions: { show: { operation: ['drawPlaceAngles', 'describeKitPiece'] } },
-			},
-			{
-				displayName: 'Credits',
-				name: 'kitAnglesCredits',
-				type: 'number',
-				typeOptions: { minValue: 0, numberPrecision: 0 },
-				default: 0,
-				description:
-					"The price shown (credits); another price is refused with the current one. 0: don't check it.",
-				displayOptions: {
-					show: { operation: ['drawPlaceAngles', 'describeKitPiece'], kitAnglesConfirm: [true] },
-				},
-			},
-			{
-				displayName: 'Keep (A Pending Piece)',
-				name: 'kitKeep',
-				type: 'boolean',
-				default: false,
-				description:
-					"Whether to keep a pending piece in the kit: a place's new angle, or a picture drawn for a storyboard (to leave it out, delete it)",
-				displayOptions: { show: { operation: ['updateKitPiece'] } },
-			},
-			{
-				displayName: 'New Name',
-				name: 'kitName',
-				type: 'string',
-				default: '',
-				description: 'Leave empty to keep the name',
-				displayOptions: { show: { operation: ['updateKitPiece'] } },
-			},
-			{
-				displayName: 'Sharing',
-				name: 'kitSharing',
-				type: 'options',
-				default: '',
-				options: [
-					{ name: 'Keep As It Is', value: '' },
-					{ name: 'Share With All Artists', value: 'shared' },
-					{ name: 'Only Its Own Artist', value: 'own' },
-				],
-				description: "Whether every other artist's songs can use it too",
-				displayOptions: { show: { operation: ['updateKitPiece'] } },
-			},
-			{
-				displayName: 'Handle',
-				name: 'kitHandle',
-				type: 'string',
-				default: '',
-				placeholder: 'chrome-mic',
-				description: 'How a direction mentions it, without the @ (default: from the name)',
-				displayOptions: { show: { operation: ['addKitPiece', 'updateKitPiece'] } },
-			},
-			{
-				displayName: 'Description',
-				name: 'kitDescription',
-				type: 'string',
-				default: '',
-				description: "What it is, for the director (a stock photo's caption by default)",
-				displayOptions: { show: { operation: ['addKitPiece', 'updateKitPiece'] } },
-			},
-			{
-				displayName: 'Crop',
-				name: 'kitCrop',
-				type: 'collection',
-				placeholder: 'Add Crop Value',
-				default: {},
-				displayOptions: { show: { operation: ['addKitPiece', 'updateKitPiece'] } },
-				description:
-					'The rectangle to keep, in fractions of the image (a prop cut out of a bigger photo). Leave empty for the whole image.',
-				options: [
-					{
-						displayName: 'Left (X)',
-						name: 'x',
-						type: 'number',
-						typeOptions: { minValue: 0, maxValue: 1, numberPrecision: 4 },
-						default: 0,
-					},
-					{
-						displayName: 'Top (Y)',
-						name: 'y',
-						type: 'number',
-						typeOptions: { minValue: 0, maxValue: 1, numberPrecision: 4 },
-						default: 0,
-					},
-					{
-						displayName: 'Width',
-						name: 'w',
-						type: 'number',
-						typeOptions: { minValue: 0.02, maxValue: 1, numberPrecision: 4 },
-						default: 1,
-					},
-					{
-						displayName: 'Height',
-						name: 'h',
-						type: 'number',
-						typeOptions: { minValue: 0.02, maxValue: 1, numberPrecision: 4 },
-						default: 1,
-					},
-				],
-			},
-			// The casting: its people kept, changed or swapped, drawn for the credits shown.
-			{
-				displayName: 'Casting ID',
-				name: 'castingId',
-				type: 'string',
-				default: '',
-				required: true,
-				placeholder: 'casting_…',
-				displayOptions: { show: { operation: ['getCasting', 'drawCast', 'deleteCasting'] } },
-			},
-			{
-				displayName: 'People to Keep',
-				name: 'castPeople',
-				type: 'fixedCollection',
-				typeOptions: { multipleValues: true },
-				default: {},
-				placeholder: 'Keep a person',
-				description:
-					'The people kept, by their number (people[].index); the others are left out. None: keep it to the artist.',
-				displayOptions: { show: { operation: ['drawCast'] } },
-				options: [
-					{
-						name: 'person',
-						displayName: 'Person',
-						values: [
-							{
-								displayName: 'Number',
-								name: 'index',
-								type: 'number',
-								typeOptions: { minValue: 1, maxValue: 3, numberPrecision: 0 },
-								default: 1,
-							},
-							{
-								displayName: 'Name',
-								name: 'name',
-								type: 'string',
-								default: '',
-								description: 'Optional: another first name',
-							},
-							{
-								displayName: 'Description',
-								name: 'description',
-								type: 'string',
-								typeOptions: { rows: 3 },
-								default: '',
-								description:
-									'Optional: how they look, edited (a made-up person of any age, never a real or famous person)',
-							},
-							{
-								displayName: 'Kit Character Instead (Handle)',
-								name: 'character',
-								type: 'string',
-								default: '',
-								placeholder: 'mia-torres',
-								description:
-									'Optional: a character from the kit (List Characters) in this part instead, free',
-							},
-						],
-					},
-				],
-			},
-			{
-				displayName: 'Credits',
-				name: 'castCredits',
-				type: 'number',
-				typeOptions: { minValue: 0, numberPrecision: 0 },
-				default: 0,
-				description:
-					'The price shown: price.per_person × the people drawn (0 when nobody is drawn); another price is refused with the current one',
-				displayOptions: { show: { operation: ['drawCast'] } },
-			},
-			locator('Song', 'analysisSongId', 'searchSongs', 'a song', {
-				required: true,
-				displayOptions: {
-					show: {
-						operation: [
-							'listMotionVideoDrafts',
-							'listMusicVideoIdeas',
-							'songAnalysis',
-							'getSong',
-							'renameSong',
-							'setSongCover',
-							'listSongCovers',
-							'useCover',
-							'deleteCover',
-							'downloadSongCover',
-							'downloadSongAudio',
-							'archiveSong',
-							'reanalyzeSong',
-							'setSongLyrics',
-							'clearSongLyrics',
-							'setSongWords',
-							'transcribeSong',
-							'editSongBrief',
-							'rewriteSongBrief',
-							'listMusicVideoDrafts',
-							'getSongDraft',
-							'getVideoDraft',
-							'editVideoDraft',
-						],
-					},
-				},
-			}),
-			{
-				displayName: 'Song Title',
-				name: 'songTitle',
-				type: 'string',
-				default: '',
-				description: "Leave empty to use the file's title tag, then its file name",
-				displayOptions: { show: { operation: ['createSong'] } },
-			},
-			// A song brief's correction: the fields filled in replace the brief's; the others stay.
-			{
-				displayName: 'About',
-				name: 'briefTheme',
-				type: 'string',
-				typeOptions: { rows: 2 },
-				default: '',
-				description: 'What the song is about, in a sentence. Empty: unchanged.',
-				displayOptions: { show: { operation: ['editSongBrief'] } },
-			},
-			{
-				displayName: 'Story',
-				name: 'briefStory',
-				type: 'string',
-				typeOptions: { rows: 3 },
-				default: '',
-				description: 'The story or situation under the words. Empty: unchanged.',
-				displayOptions: { show: { operation: ['editSongBrief'] } },
-			},
-			{
-				displayName: 'Tone',
-				name: 'briefTone',
-				type: 'string',
-				default: '',
-				placeholder: 'tender, wistful',
-				description: 'Its register, in a few words. Empty: unchanged.',
-				displayOptions: { show: { operation: ['editSongBrief'] } },
-			},
-			{
-				displayName: 'Setting',
-				name: 'briefSetting',
-				type: 'string',
-				default: '',
-				description: 'An era, a place or a scene it evokes. Empty: unchanged.',
-				displayOptions: { show: { operation: ['editSongBrief'] } },
-			},
-			{
-				displayName: 'How It Moves',
-				name: 'briefMoodArc',
-				type: 'fixedCollection',
-				typeOptions: { multipleValues: true },
-				default: {},
-				placeholder: 'Add a section',
-				description: 'The feeling section by section; replaces the whole list. None: unchanged.',
-				displayOptions: { show: { operation: ['editSongBrief'] } },
-				options: [
-					{
-						name: 'section',
-						displayName: 'Section',
-						values: [
-							{
-								displayName: 'Section',
-								name: 'section',
-								type: 'string',
-								default: '',
-								placeholder: 'Chorus 1',
-							},
-							{
-								displayName: 'Feeling',
-								name: 'feeling',
-								type: 'string',
-								default: '',
-								placeholder: 'the hurt breaks through',
-							},
-						],
-					},
-				],
-			},
-			{
-				displayName: 'Lyrics Language',
-				name: 'language',
-				type: 'string',
-				default: '',
-				placeholder: 'en',
-				description: 'ISO 639-1 code; leave empty to detect automatically',
-				displayOptions: { show: { operation: ['createSong'] } },
-			},
-			{
-				displayName: 'Credits',
-				name: 'transcribeCredits',
-				type: 'number',
-				default: 0,
-				typeOptions: { minValue: 0 },
-				description:
-					'The price you agreed to (0: read the price and stop without transcribing, so you can check it first)',
-				displayOptions: { show: { operation: ['transcribeSong'] } },
-			},
-			{
-				displayName: 'Language',
-				name: 'transcribeLanguage',
-				type: 'string',
-				default: '',
-				placeholder: 'fr',
-				description: 'The language it is sung in, when the words came out in the wrong one',
-				displayOptions: { show: { operation: ['transcribeSong'] } },
-			},
-			{
-				displayName: 'It Has Vocals',
-				name: 'transcribeVocals',
-				type: 'boolean',
-				default: false,
-				description:
-					'Whether the song has vocals although the analysis heard none: it is listened to for its words (nothing is charged if none are heard)',
-				displayOptions: { show: { operation: ['transcribeSong'] } },
-			},
-			{
-				displayName: 'Kind',
-				name: 'draftType',
-				type: 'options',
-				options: [
-					{ name: 'Lyric Video', value: 'lyric-video' },
-					{ name: 'Canvas', value: 'canvas' },
-				],
-				default: 'lyric-video',
-				description: "Which of the song's drafts",
-				displayOptions: { show: { operation: ['getVideoDraft', 'editVideoDraft'] } },
-			},
-			{
-				displayName: 'Changes (JSON)',
-				name: 'draftChanges',
-				type: 'json',
-				default: '{\n  "shuffle": true\n}',
-				required: true,
-				description:
-					'What changes, as Change Video Draft takes it: shuffle, replace [{cut, clip_id}], joins [{cut, transition}], starts, sources {moods, folders}, density, transitions, grade, grade_amount, effects, shape, fill, speed, lyric_style, format, trim; a Canvas: picture, loop, seconds, cut, motion, light, atmosphere, frame',
-				displayOptions: { show: { operation: ['editVideoDraft'] } },
-			},
-			{
-				displayName: 'Words',
-				name: 'songWords',
-				type: 'json',
-				default: '[]',
-				required: true,
-				description:
-					'Every word of the song in order, as Get Song Analysis returns them (words), each {text, start, end} in seconds and line: true on the first word of a line. Saved as sent; videos made from then on use them.',
-				displayOptions: { show: { operation: ['setSongWords'] } },
-			},
-			{
-				displayName: 'Lyrics',
-				name: 'lyrics',
-				type: 'string',
-				typeOptions: { rows: 8 },
-				default: '',
-				placeholder: "[Verse 1]\nI've been running through the static…",
-				description:
-					"The song's lyrics as text (Suno-style [Verse]/[Chorus] tags are fine and set the song's sections), or an SRT, WebVTT or LRC file's contents. Every word is still timed from the audio: your text fixes misheard words and sets where lines break. Optional when creating a song.",
-				displayOptions: { show: { operation: ['createSong', 'setSongLyrics'] } },
-			},
-			{
-				displayName: 'Instrumental (Deprecated)',
-				name: 'instrumental',
-				type: 'options',
-				default: '',
-				description:
-					'Deprecated: the analysis hears whether a song has vocals (when it missed them, Transcribe Song Again with It Has Vocals finds the words). Yes still skips transcription (no words, no lip-sync). Stops working on 2027-04-30.',
-				options: [
-					{ name: 'As Is', value: '' },
-					{ name: 'Yes, Instrumental', value: 'true' },
-					{ name: 'No, It Has Vocals', value: 'false' },
-				],
-				displayOptions: { show: { operation: ['createSong', 'renameSong'] } },
-			},
-			{
-				displayName: 'Binary Property',
-				name: 'uploadBinaryProperty',
-				type: 'string',
-				default: 'data',
-				required: true,
-				description: 'The file to send: MP3, WAV, M4A, JPEG, PNG, WebP, MP4, MOV or WebM',
-				displayOptions: { show: { operation: ['createUpload'] } },
-			},
-			{
-				displayName: 'Audio Binary Property',
-				name: 'audioBinaryProperty',
-				type: 'string',
-				default: 'audio',
-				required: true,
-				displayOptions: { show: { operation: ['createSong', 'addSongImportAudio'] } },
-			},
-			{
-				displayName: 'Cover Binary Property',
-				name: 'coverBinaryProperty',
-				type: 'string',
-				default: 'cover',
-				description:
-					'Optional: square JPEG or PNG, 1000–6000 px. Leave empty to add the song without cover art (Change Song Cover adds one later).',
-				displayOptions: { show: { operation: ['createSong'] } },
-			},
-			{
-				displayName: 'Cover From',
-				name: 'coverSource',
-				type: 'options',
-				options: [
-					{ name: 'Binary Property', value: 'binary' },
-					{ name: 'Link', value: 'url' },
-				],
-				default: 'binary',
-				displayOptions: { show: { operation: ['setSongCover'] } },
-			},
-			{
-				displayName: 'Cover Binary Property',
-				name: 'newCoverBinaryProperty',
-				type: 'string',
-				default: 'cover',
-				required: true,
-				description: 'Square JPEG or PNG, 1000–6000 px, up to 20 MB',
-				displayOptions: { show: { operation: ['setSongCover'], coverSource: ['binary'] } },
-			},
-			{
-				displayName: 'Cover URL',
-				name: 'coverUrl',
-				type: 'string',
-				default: '',
-				required: true,
-				placeholder: 'https://…',
-				displayOptions: { show: { operation: ['setSongCover'], coverSource: ['url'] } },
-			},
-			// Songs Kinetune makes: write lyrics, price, make, follow; an artist's Voice.
-			locator('Artist', 'songArtistId', 'searchArtists', 'an artist', {
-				required: true,
-				description: 'The artist (or project) the song is for',
-				displayOptions: {
-					show: {
-						operation: [
-							'writeSongLyrics',
-							'quoteNewSong',
-							'makeSong',
-							'getArtistVoice',
-							'setArtistVoice',
-							'deleteArtistVoice',
-							'getSongCreationDraft',
-							'saveSongCreationDraft',
-							'deleteSongCreationDraft',
-						],
-					},
-				},
-			}),
-			{
-				displayName: 'Draft',
-				name: 'songDraftForm',
-				type: 'json',
-				default: '{}',
-				required: true,
-				description:
-					'The Create a song fields: model, lyrics_source, idea, lyrics, title, style (a list), voice, length, takes, write_id; all optional',
-				displayOptions: { show: { operation: ['saveSongCreationDraft'] } },
-			},
-			locator('Artist', 'songArtistFilter', 'searchArtists', 'an artist', {
-				description: "Only this artist's; leave empty for all",
-				displayOptions: { show: { operation: ['listSongCreations'] } },
-			}),
-			{
-				displayName: 'Idea',
-				name: 'songIdea',
-				type: 'string',
-				typeOptions: { rows: 2 },
-				default: '',
-				required: true,
-				placeholder: 'Last train missed, dancing on the platform at midnight',
-				displayOptions: { show: { operation: ['writeSongLyrics'] } },
-			},
-			{
-				displayName: 'Language',
-				name: 'songLanguage',
-				type: 'string',
-				default: '',
-				placeholder: 'fr',
-				description: "ISO 639-1 code; empty: the idea's language",
-				displayOptions: { show: { operation: ['writeSongLyrics'] } },
-			},
-			{
-				displayName: 'Model',
-				name: 'songModel',
-				type: 'options',
-				options: SONG_MODEL_OPTIONS,
-				default: 'mureka-v9-5',
-				displayOptions: { show: { operation: ['writeSongLyrics', 'quoteNewSong', 'makeSong'] } },
-			},
-			{
-				displayName: 'Lyrics',
-				name: 'songLyricsSource',
-				type: 'options',
-				options: [
-					{ name: 'Mine', value: 'mine' },
-					{ name: 'Written by Kinetune (Write Song Lyrics)', value: 'written' },
-					{ name: 'None (Instrumental)', value: 'none' },
-				],
-				default: 'mine',
-				displayOptions: { show: { operation: ['quoteNewSong', 'makeSong'] } },
-			},
-			{
-				displayName: 'Lyrics Text',
-				name: 'songLyrics',
-				type: 'string',
-				typeOptions: { rows: 8 },
-				default: '',
-				description: 'Sections in square brackets: [Verse], [Chorus]',
-				displayOptions: {
-					show: { operation: ['quoteNewSong', 'makeSong'], songLyricsSource: ['mine', 'written'] },
-				},
-			},
-			{
-				displayName: 'Director Picks the Style',
-				name: 'songPickStyle',
-				type: 'boolean',
-				default: true,
-				description:
-					'Whether the style line it writes is meant to replace yours (Style is then only a reference)',
-				displayOptions: { show: { operation: ['writeSongLyrics'] } },
-			},
-			{
-				displayName: 'Director Picks Female or Male',
-				name: 'songPickVoice',
-				type: 'boolean',
-				default: true,
-				description: "Whether it picks who sings, for a new voice (the answer's gender)",
-				displayOptions: { show: { operation: ['writeSongLyrics'] } },
-			},
-			{
-				displayName: 'Style',
-				name: 'songStyle',
-				type: 'string',
-				default: '',
-				required: true,
-				placeholder: 'French pop, warm synths, 104 BPM',
-				description: "Genre, mood, tempo, instruments; never another artist's name",
-				displayOptions: { show: { operation: ['quoteNewSong', 'makeSong', 'writeSongLyrics'] } },
-			},
-			{
-				displayName: 'Title',
-				name: 'songTitle',
-				type: 'string',
-				default: '',
-				displayOptions: { show: { operation: ['makeSong'] } },
-			},
-			{
-				displayName: 'Voice',
-				name: 'songVoice',
-				type: 'options',
-				options: [
-					{ name: 'A New Voice', value: 'new' },
-					{ name: "The Artist's Voice", value: 'artist' },
-				],
-				default: 'new',
-				displayOptions: { show: { operation: ['quoteNewSong', 'makeSong'] } },
-			},
-			{
-				displayName: 'Gender',
-				name: 'songGender',
-				type: 'options',
-				options: [
-					{ name: 'Any', value: 'any' },
-					{ name: 'Female', value: 'female' },
-					{ name: 'Male', value: 'male' },
-				],
-				default: 'any',
-				displayOptions: { show: { operation: ['quoteNewSong', 'makeSong'], songVoice: ['new'] } },
-			},
-			{
-				displayName: 'Length (Seconds)',
-				name: 'songLength',
-				type: 'number',
-				typeOptions: { minValue: 0, numberPrecision: 0 },
-				default: 0,
-				description:
-					"0: Auto (the model follows the lyrics); else one of the model's lengths (120, 180, 240)",
-				displayOptions: { show: { operation: ['quoteNewSong', 'makeSong'] } },
-			},
-			{
-				displayName: 'Takes',
-				name: 'songTakes',
-				type: 'number',
-				typeOptions: { minValue: 1, maxValue: 4, numberPrecision: 0 },
-				default: 2,
-				description: 'Each take is a different song',
-				displayOptions: { show: { operation: ['quoteNewSong', 'makeSong'] } },
-			},
-			{
-				displayName: 'Credits',
-				name: 'songCredits',
-				type: 'number',
-				typeOptions: { minValue: 0, numberPrecision: 0 },
-				default: 0,
-				required: true,
-				description:
-					'The price shown (Price New Song for Make Song; get_options song.write_lyrics for Write Song Lyrics; Get Artist Voice for Set Up Artist Voice)',
-				displayOptions: { show: { operation: ['makeSong', 'writeSongLyrics', 'setArtistVoice'] } },
-			},
-			{
-				displayName: 'Creation ID',
-				name: 'songCreationId',
-				type: 'string',
-				default: '',
-				required: true,
-				placeholder: 'songmake_…',
-				displayOptions: { show: { operation: ['getSongCreation'] } },
-			},
-			{
-				displayName: 'Voice From',
-				name: 'voiceSource',
-				type: 'options',
-				options: [
-					{ name: 'One of Their Songs', value: 'song' },
-					{ name: 'A Take They Liked', value: 'take' },
-					{ name: 'A Recording of the Voice Alone', value: 'upload' },
-				],
-				default: 'song',
-				displayOptions: { show: { operation: ['setArtistVoice'] } },
-			},
-			{
-				displayName: 'Song ID',
-				name: 'voiceSongId',
-				type: 'string',
-				default: '',
-				placeholder: 'song_…',
-				displayOptions: { show: { operation: ['setArtistVoice'], voiceSource: ['song', 'take'] } },
-			},
-			{
-				displayName: 'Recording URL',
-				name: 'voiceUploadUrl',
-				type: 'string',
-				default: '',
-				placeholder: 'https://…',
-				description: '15 to 30 seconds of the voice alone',
-				displayOptions: { show: { operation: ['setArtistVoice'], voiceSource: ['upload'] } },
-			},
-			{
-				displayName: 'AI-Made Voice',
-				name: 'voiceAiMade',
-				type: 'boolean',
-				default: false,
-				description: "Whether this is an AI-made voice; a real person's needs their consent",
-				displayOptions: { show: { operation: ['setArtistVoice'] } },
-			},
-			{
-				displayName: 'Consent Given',
-				name: 'voiceConsent',
-				type: 'boolean',
-				default: false,
-				description:
-					"Whether the user confirms it is their own voice or they have the singer's written permission",
-				displayOptions: { show: { operation: ['setArtistVoice'], voiceAiMade: [false] } },
-			},
-			{
-				displayName: 'Phrase Recording URL',
-				name: 'voicePhraseUrl',
-				type: 'string',
-				default: '',
-				placeholder: 'https://…',
-				description: 'The singer saying the phrase Get Artist Voice gives',
-				displayOptions: { show: { operation: ['setArtistVoice'], voiceAiMade: [false] } },
-			},
-			// Cover art Kinetune makes: price, make, follow, redraw; then use or delete the song's covers.
-			locator('Song', 'songId', 'searchReadySongs', 'a song', {
-				required: true,
-				description: 'An analysed song (status ready); the list shows only those',
-				displayOptions: { show: { operation: ['makeCovers'] } },
-			}),
-			{
-				displayName: 'Covers',
-				name: 'coverCount',
-				type: 'number',
-				typeOptions: { minValue: 1, maxValue: 4, numberPrecision: 0 },
-				default: 1,
-				description: 'How many covers, each a different idea (1 to 4)',
-				displayOptions: { show: { operation: ['quoteCovers', 'makeCovers'] } },
-			},
-			{
-				displayName: 'Style',
-				name: 'coverStyle',
-				type: 'options',
-				options: COVER_STYLES,
-				default: 'auto',
-				description: 'How the cover is made',
-				displayOptions: { show: { operation: ['makeCovers'] } },
-			},
-			{
-				displayName: 'Vibes',
-				name: 'coverVibes',
-				type: 'multiOptions',
-				options: COVER_VIBES,
-				default: [],
-				description: 'Up to two moods or worlds; none: the song decides',
-				displayOptions: { show: { operation: ['makeCovers'] } },
-			},
-			{
-				displayName: 'Artist on It',
-				name: 'coverArtist',
-				type: 'options',
-				options: COVER_ARTIST,
-				default: 'auto',
-				displayOptions: { show: { operation: ['makeCovers'] } },
-			},
-			{
-				displayName: 'Outfit',
-				name: 'coverOutfit',
-				type: 'string',
-				default: '',
-				placeholder: 'kit_…',
-				description:
-					"Optional: a kept outfit of the artist's (an ID from List Song Covers, outfits) they wear on every cover. Empty: the director designs a new look for the song (clothes, accessories, hair and make-up), never one from their other covers.",
-				displayOptions: { show: { operation: ['makeCovers'], coverArtist: ['always'] } },
-			},
-			{
-				displayName: 'Idea',
-				name: 'coverIdea',
-				type: 'string',
-				typeOptions: { rows: 3 },
-				default: '',
-				placeholder: 'A motel pool at night, the water lit from below',
-				description: 'Optional: your idea, in your words (up to 500 characters)',
-				displayOptions: { show: { operation: ['makeCovers'] } },
-			},
-			{
-				displayName: 'Words',
-				name: 'coverWords',
-				type: 'options',
-				options: COVER_WORDS,
-				default: 'none',
-				description: 'Words on the cover, spelled exactly as the song (the Type style needs some)',
-				displayOptions: { show: { operation: ['makeCovers'] } },
-			},
-			{
-				displayName: 'Round ID',
-				name: 'coverRequestId',
-				type: 'string',
-				default: '',
-				required: true,
-				placeholder: 'coverreq_…',
-				displayOptions: { show: { operation: ['getCoverRequest', 'redrawCover'] } },
-			},
-			{
-				displayName: 'Cover ID',
-				name: 'coverId',
-				type: 'string',
-				default: '',
-				required: true,
-				placeholder: 'cover_…',
-				displayOptions: { show: { operation: ['redrawCover', 'useCover', 'deleteCover'] } },
-			},
-			{
-				displayName: 'Note',
-				name: 'coverNote',
-				type: 'string',
-				typeOptions: { rows: 2 },
-				default: '',
-				required: true,
-				placeholder: 'Warmer, the moon bigger',
-				description: 'What to change, in your words (up to 500 characters)',
-				displayOptions: { show: { operation: ['redrawCover'] } },
-			},
-			{
-				displayName: 'Credits',
-				name: 'coverCredits',
-				type: 'number',
-				typeOptions: { minValue: 1, numberPrecision: 0 },
-				default: 0,
-				required: true,
-				description:
-					'The price Price Covers shows (credits for Make Covers with the same count, redraw_credits for Redraw Cover); another price is refused with the current one',
-				displayOptions: { show: { operation: ['makeCovers', 'redrawCover'] } },
-			},
-		],
+		properties: [...operationFields, ...versionedFields(flatFields)],
 	};
 
 	methods = { listSearch: { searchArtists, searchSongs, searchReadySongs } };
@@ -7490,23 +7432,23 @@ export class Kinetune implements INodeType {
 		// ?q= &limit= &offset= of the music lists, plus their filters.
 		const listQuery = (i: number, filters: Record<string, string> = {}) => {
 			const query = new URLSearchParams(Object.entries(filters).filter(([, v]) => v));
-			const q = String(this.getNodeParameter('search', i, '') || '').trim();
+			const q = String(fieldValue(this, 'search', i, '') || '').trim();
 			if (q) query.set('q', q);
-			query.set('limit', String(this.getNodeParameter('listLimit', i, 50)));
-			const offset = Math.trunc(Number(this.getNodeParameter('listOffset', i, 0)) || 0);
+			query.set('limit', String(fieldValue(this, 'listLimit', i, 50)));
+			const offset = Math.trunc(Number(fieldValue(this, 'listOffset', i, 0)) || 0);
 			if (offset > 0) query.set('offset', String(offset));
 			return '?' + query.toString();
 		};
 		for (let i = 0; i < items.length; i++) {
 			try {
-				const operation = String(this.getNodeParameter('operation', i));
+				const operation = String(fieldValue(this, 'operation', i));
 				let result: Json = {};
 				if (operation === 'quote')
 					result = await api.call(this, 'POST', '/api/v1/quotes', generationRequest(this, i));
 				else if (operation === 'create')
 					result = await api.call(this, 'POST', '/api/v1/videos', {
 						...generationRequest(this, i),
-						quote_id: String(this.getNodeParameter('quoteId', i)),
+						quote_id: String(fieldValue(this, 'quoteId', i)),
 					});
 				else if (operation === 'planMusicVideo')
 					result = await api.call(
@@ -7534,7 +7476,7 @@ export class Kinetune implements INodeType {
 					result = await api.call(
 						this,
 						'DELETE',
-						`/api/v1/music-video-ideas/${id('ideasId', i)}/${Number(this.getNodeParameter('ideaIndex', i, 1))}`,
+						`/api/v1/music-video-ideas/${id('ideasId', i)}/${Number(fieldValue(this, 'ideaIndex', i, 1))}`,
 					);
 				else if (operation === 'getMusicVideoPlan')
 					result = await api.call(this, 'GET', '/api/v1/music-video-plans/' + id('planId', i));
@@ -7551,21 +7493,21 @@ export class Kinetune implements INodeType {
 					result = await api.call(
 						this,
 						'GET',
-						`/api/v1/music-video-plans/${id('planId', i)}/model?model=${encodeURIComponent(String(this.getNodeParameter('switchModel', i, '')))}`,
+						`/api/v1/music-video-plans/${id('planId', i)}/model?model=${encodeURIComponent(String(fieldValue(this, 'switchModel', i, '')))}`,
 					);
 				else if (operation === 'switchMusicVideoModel')
 					result = await api.call(
 						this,
 						'POST',
 						`/api/v1/music-video-plans/${id('planId', i)}/model`,
-						{ model: String(this.getNodeParameter('switchModel', i, '')) },
+						{ model: String(fieldValue(this, 'switchModel', i, '')) },
 					);
 				else if (operation === 'swapMusicVideoPlace')
 					result = await api.call(
 						this,
 						'PATCH',
-						`/api/v1/music-video-plans/${id('planId', i)}/places/${Number(this.getNodeParameter('place', i, 1))}`,
-						{ stock_id: String(this.getNodeParameter('stockId', i, '')).trim() },
+						`/api/v1/music-video-plans/${id('planId', i)}/places/${Number(fieldValue(this, 'place', i, 1))}`,
+						{ stock_id: String(fieldValue(this, 'stockId', i, '')).trim() },
 					);
 				else if (operation === 'listMusicVideoVersions')
 					result = await api.call(
@@ -7586,12 +7528,12 @@ export class Kinetune implements INodeType {
 						`/api/v1/music-video-plans/${id('planId', i)}/pictures`,
 					);
 				else if (operation === 'drawMusicVideoPictures') {
-					const pictures = String(this.getNodeParameter('planPictures', i, ''))
+					const pictures = String(fieldValue(this, 'planPictures', i, ''))
 						.split(',')
 						.map((k) => k.trim())
 						.filter(Boolean);
-					const redraw = Boolean(this.getNodeParameter('picturesRedraw', i, false)),
-						confirm = Boolean(this.getNodeParameter('picturesConfirm', i, false));
+					const redraw = Boolean(fieldValue(this, 'picturesRedraw', i, false)),
+						confirm = Boolean(fieldValue(this, 'picturesConfirm', i, false));
 					if (redraw && !pictures.length)
 						throw new NodeOperationError(this.getNode(), 'Name the pictures to draw again', {
 							itemIndex: i,
@@ -7604,7 +7546,7 @@ export class Kinetune implements INodeType {
 							...(pictures.length ? { pictures } : {}),
 							...(redraw ? { redraw: true } : {}),
 							...(confirm
-								? { confirm: true, credits: Number(this.getNodeParameter('picturesCredits', i, 0)) }
+								? { confirm: true, credits: Number(fieldValue(this, 'picturesCredits', i, 0)) }
 								: {}),
 						},
 					);
@@ -7612,7 +7554,7 @@ export class Kinetune implements INodeType {
 					result = await api.call(
 						this,
 						'DELETE',
-						`/api/v1/music-video-plans/${id('planId', i)}/angles/${Number(this.getNodeParameter('anglePlace', i, 1))}`,
+						`/api/v1/music-video-plans/${id('planId', i)}/angles/${Number(fieldValue(this, 'anglePlace', i, 1))}`,
 					);
 				else if (operation === 'listMusicVideoFrames')
 					result = await api.call(
@@ -7630,10 +7572,10 @@ export class Kinetune implements INodeType {
 					result = await api.call(
 						this,
 						'GET',
-						`/api/v1/songs/${id('analysisSongId', i)}/video-draft?type=${encodeURIComponent(String(this.getNodeParameter('draftType', i, 'lyric-video')))}`,
+						`/api/v1/songs/${id('analysisSongId', i)}/video-draft?type=${encodeURIComponent(String(fieldValue(this, 'draftType', i, 'lyric-video')))}`,
 					);
 				else if (operation === 'editVideoDraft') {
-					const raw = this.getNodeParameter('draftChanges', i, '{}');
+					const raw = fieldValue(this, 'draftChanges', i, '{}');
 					let changes: unknown;
 					try {
 						changes = typeof raw === 'string' ? JSON.parse(raw) : raw;
@@ -7654,7 +7596,7 @@ export class Kinetune implements INodeType {
 						`/api/v1/songs/${id('analysisSongId', i)}/video-draft`,
 						{
 							...(changes as Record<string, unknown>),
-							type: String(this.getNodeParameter('draftType', i, 'lyric-video')),
+							type: String(fieldValue(this, 'draftType', i, 'lyric-video')),
 						},
 					);
 				} else if (operation === 'saveMusicVideoLook')
@@ -7664,7 +7606,7 @@ export class Kinetune implements INodeType {
 						this,
 						'GET',
 						'/api/v1/music-video-looks?scope=' +
-							encodeURIComponent(String(this.getNodeParameter('musicVideoLookScope', i, 'all'))),
+							encodeURIComponent(String(fieldValue(this, 'musicVideoLookScope', i, 'all'))),
 					);
 				else if (operation === 'getMusicVideoLook')
 					result = await api.call(
@@ -7703,47 +7645,47 @@ export class Kinetune implements INodeType {
 						'POST',
 						`/api/v1/motion-video-plans/${id('motionPlanId', i)}/score`,
 						{
-							idea: Number(this.getNodeParameter('motionIdea', i, 1)),
-							credits: Number(this.getNodeParameter('motionScoreCredits', i, 0)),
-							...(this.getNodeParameter('motionWait', i, true) === false ? { wait: false } : {}),
+							idea: Number(fieldValue(this, 'motionIdea', i, 1)),
+							credits: Number(fieldValue(this, 'motionScoreCredits', i, 0)),
+							...(fieldValue(this, 'motionWait', i, true) === false ? { wait: false } : {}),
 						},
 					);
 				else if (operation === 'reviseMotionVideoShot')
 					result = await api.call(
 						this,
 						'POST',
-						`/api/v1/motion-video-plans/${id('motionPlanId', i)}/shots/${Number(this.getNodeParameter('motionShot', i, 1))}/revise`,
+						`/api/v1/motion-video-plans/${id('motionPlanId', i)}/shots/${Number(fieldValue(this, 'motionShot', i, 1))}/revise`,
 						{
-							note: String(this.getNodeParameter('motionShotNote', i, '')).trim(),
-							credits: Number(this.getNodeParameter('motionShotCredits', i, 0)),
-							...(this.getNodeParameter('motionWait', i, true) === false ? { wait: false } : {}),
-							...(this.getNodeParameter('motionShotNewPicture', i, false) === true
+							note: String(fieldValue(this, 'motionShotNote', i, '')).trim(),
+							credits: Number(fieldValue(this, 'motionShotCredits', i, 0)),
+							...(fieldValue(this, 'motionWait', i, true) === false ? { wait: false } : {}),
+							...(fieldValue(this, 'motionShotNewPicture', i, false) === true
 								? { new_picture: true }
 								: {}),
 						},
 					);
 				else if (operation === 'writeMotionVideoBoard') {
-					const note = String(this.getNodeParameter('motionBoardNote', i, '')).trim();
+					const note = String(fieldValue(this, 'motionBoardNote', i, '')).trim();
 					result = await api.call(
 						this,
 						'POST',
 						`/api/v1/motion-video-plans/${id('motionPlanId', i)}/board`,
 						{
-							idea: Number(this.getNodeParameter('motionIdea', i, 1)),
-							credits: Number(this.getNodeParameter('motionBoardCredits', i, 0)),
+							idea: Number(fieldValue(this, 'motionIdea', i, 1)),
+							credits: Number(fieldValue(this, 'motionBoardCredits', i, 0)),
 							...(note ? { note } : {}),
-							...(this.getNodeParameter('motionWait', i, true) === false ? { wait: false } : {}),
+							...(fieldValue(this, 'motionWait', i, true) === false ? { wait: false } : {}),
 						},
 					);
 				} else if (operation === 'setMotionVideoShotPicture')
 					result = await api.call(
 						this,
 						'PATCH',
-						`/api/v1/motion-video-plans/${id('motionPlanId', i)}/shots/${Number(this.getNodeParameter('motionShot', i, 1))}`,
-						{ picture: String(this.getNodeParameter('motionShotPicture', i, '')).trim() },
+						`/api/v1/motion-video-plans/${id('motionPlanId', i)}/shots/${Number(fieldValue(this, 'motionShot', i, 1))}`,
+						{ picture: String(fieldValue(this, 'motionShotPicture', i, '')).trim() },
 					);
 				else if (operation === 'editMotionVideo') {
-					const at = String(this.getNodeParameter('motionEditAt', i, '')).trim(),
+					const at = String(fieldValue(this, 'motionEditAt', i, '')).trim(),
 						edit = jsonObject(this, 'motionEdit', i, 'Edit', 'shots, look and lyrics');
 					// A whole score from the preview can be given: only what an edit takes is sent.
 					const { shots, look, lyrics, card } = edit;
@@ -7770,7 +7712,7 @@ export class Kinetune implements INodeType {
 						this,
 						'POST',
 						`/api/v1/motion-video-plans/${id('motionPlanId', i)}/casting`,
-						{ idea: Number(this.getNodeParameter('motionIdea', i, 1)) },
+						{ idea: Number(fieldValue(this, 'motionIdea', i, 1)) },
 					);
 				else if (operation === 'drawMotionVideo')
 					result = await api.call(
@@ -7778,15 +7720,15 @@ export class Kinetune implements INodeType {
 						'POST',
 						`/api/v1/motion-video-plans/${id('motionPlanId', i)}/draw`,
 						{
-							credits: Number(this.getNodeParameter('motionDrawCredits', i, 0)),
-							...(this.getNodeParameter('motionWait', i, true) === false ? { wait: false } : {}),
+							credits: Number(fieldValue(this, 'motionDrawCredits', i, 0)),
+							...(fieldValue(this, 'motionWait', i, true) === false ? { wait: false } : {}),
 						},
 					);
 				else if (operation === 'deleteMotionVideoIdea')
 					result = await api.call(
 						this,
 						'DELETE',
-						`/api/v1/motion-video-plans/${id('motionPlanId', i)}/ideas/${Number(this.getNodeParameter('motionIdea', i, 1))}`,
+						`/api/v1/motion-video-plans/${id('motionPlanId', i)}/ideas/${Number(fieldValue(this, 'motionIdea', i, 1))}`,
 					);
 				else if (operation === 'listMotionVideoVersions')
 					result = await api.call(
@@ -7807,7 +7749,7 @@ export class Kinetune implements INodeType {
 						`/api/v1/motion-video-plans/${id('motionPlanId', i)}/preview`,
 					);
 				else if (operation === 'listMusicVideoDrafts') {
-					const priceFor = this.getNodeParameter('draftsPriceFor', i, {}) as {
+					const priceFor = fieldValue(this, 'draftsPriceFor', i, {}) as {
 						model?: string;
 						category?: string;
 						startSeconds?: number;
@@ -7837,7 +7779,7 @@ export class Kinetune implements INodeType {
 				else if (operation === 'getMusicVideoEdit')
 					result = await api.call(this, 'GET', '/api/v1/videos/' + id('videoId', i) + '/edit');
 				else if (operation === 'editMusicVideo') {
-					const at = String(this.getNodeParameter('musicEditAt', i, '')).trim(),
+					const at = String(fieldValue(this, 'musicEditAt', i, '')).trim(),
 						given = jsonObject(this, 'musicEdit', i, 'Edit', 'cuts, look, trim, card and fade');
 					// The whole answer of Get Music Video Edit can be given: only its edit is sent.
 					const edit = given.edit && typeof given.edit === 'object' ? given.edit : given;
@@ -7849,18 +7791,18 @@ export class Kinetune implements INodeType {
 					result = await api.call(this, 'GET', '/api/v1/videos/' + id('videoId', i));
 				else if (operation === 'listVideos') {
 					const query = new URLSearchParams({
-						limit: String(this.getNodeParameter('listLimit', i, 50)),
+						limit: String(fieldValue(this, 'listLimit', i, 50)),
 					});
 					const songId = locatorValue(this, 'listSongId', i);
 					const exceptSongId = locatorValue(this, 'listExceptSongId', i);
 					if (exceptSongId) query.set('except_song_id', exceptSongId);
 					const artistId = locatorValue(this, 'listArtistId', i);
-					const type = String(this.getNodeParameter('listType', i, '') || '');
-					const q = String(this.getNodeParameter('search', i, '') || '').trim();
-					const cursor = String(this.getNodeParameter('listCursor', i, '') || '').trim();
-					const quoteId = String(this.getNodeParameter('listQuoteId', i, '') || '').trim();
-					const status = String(this.getNodeParameter('listStatus', i, '') || '');
-					const inFolder = String(this.getNodeParameter('listInFolder', i, '') || '').trim();
+					const type = String(fieldValue(this, 'listType', i, '') || '');
+					const q = String(fieldValue(this, 'search', i, '') || '').trim();
+					const cursor = String(fieldValue(this, 'listCursor', i, '') || '').trim();
+					const quoteId = String(fieldValue(this, 'listQuoteId', i, '') || '').trim();
+					const status = String(fieldValue(this, 'listStatus', i, '') || '');
+					const inFolder = String(fieldValue(this, 'listInFolder', i, '') || '').trim();
 					if (status) query.set('status', status);
 					if (inFolder) query.set('in_folder', inFolder);
 					if (songId) query.set('song_id', songId);
@@ -7881,7 +7823,7 @@ export class Kinetune implements INodeType {
 					result = await api.call(this, 'GET', '/api/v1/artists' + listQuery(i));
 				else if (operation === 'createArtist')
 					result = await api.call(this, 'POST', '/api/v1/artists', {
-						name: String(this.getNodeParameter('artistName', i)),
+						name: String(fieldValue(this, 'artistName', i)),
 					});
 				else if (operation === 'songAnalysis')
 					result = await api.call(
@@ -7890,30 +7832,28 @@ export class Kinetune implements INodeType {
 						'/api/v1/songs/' +
 							id('analysisSongId', i) +
 							'/analysis?min_seconds=' +
-							Number(this.getNodeParameter('partsFor', i, 8)),
+							Number(fieldValue(this, 'partsFor', i, 8)),
 					);
 				else if (operation === 'listSongs') {
-					const sort = String(this.getNodeParameter('songSort', i, 'title') || 'title');
+					const sort = String(fieldValue(this, 'songSort', i, 'title') || 'title');
 					result = await api.call(
 						this,
 						'GET',
 						'/api/v1/songs' +
 							listQuery(i, {
 								artist_id: locatorValue(this, 'artistId', i),
-								status: String(this.getNodeParameter('songStatus', i, '') || ''),
+								status: String(fieldValue(this, 'songStatus', i, '') || ''),
 								sort: sort === 'title' ? '' : sort,
-								include: this.getNodeParameter('includeVideos', i, false) ? 'videos' : '',
+								include: fieldValue(this, 'includeVideos', i, false) ? 'videos' : '',
 							}),
 					);
 				} else if (operation === 'createSong') {
 					const artistId = locatorValue(this, 'artistId', i);
-					const title = String(this.getNodeParameter('songTitle', i));
-					const language = String(this.getNodeParameter('language', i, '') || '').trim();
-					const audioProperty = String(this.getNodeParameter('audioBinaryProperty', i));
+					const title = String(fieldValue(this, 'songTitle', i));
+					const language = String(fieldValue(this, 'language', i, '') || '').trim();
+					const audioProperty = String(fieldValue(this, 'audioBinaryProperty', i));
 					// The cover is optional: an empty property adds the song without one; a named one must be there.
-					const coverProperty = String(
-						this.getNodeParameter('coverBinaryProperty', i, '') || '',
-					).trim();
+					const coverProperty = String(fieldValue(this, 'coverBinaryProperty', i, '') || '').trim();
 					const audio = items[i].binary?.[audioProperty];
 					const cover = coverProperty ? items[i].binary?.[coverProperty] : undefined;
 					if (!audio)
@@ -7922,7 +7862,11 @@ export class Kinetune implements INodeType {
 							"Audio binary property '" + audioProperty + "' was not found",
 							{ itemIndex: i },
 						);
-					if (coverProperty && !cover)
+					// Version 3 takes a "cover" that came along, and misses one only when the property was added by hand.
+					const coverNamed =
+						Number(this.getNode().typeVersion) < 3 ||
+						'coverBinaryProperty' in additionalOf(this, i);
+					if (coverProperty && !cover && coverNamed)
 						throw new NodeOperationError(
 							this.getNode(),
 							"Cover binary property '" +
@@ -7935,13 +7879,13 @@ export class Kinetune implements INodeType {
 						cover ? this.helpers.getBinaryDataBuffer(i, coverProperty) : Promise.resolve(null),
 					]);
 					const base = await baseUrl(this);
-					const lyrics = String(this.getNodeParameter('lyrics', i, '') || '').trim();
+					const lyrics = String(fieldValue(this, 'lyrics', i, '') || '').trim();
 					const form = new FormData();
 					if (artistId) form.set('artist_id', artistId);
 					if (title.trim()) form.set('title', title.trim());
 					if (language) form.set('language', language);
 					if (lyrics) form.set('lyrics', lyrics);
-					if (String(this.getNodeParameter('instrumental', i, '')) === 'true')
+					if (String(fieldValue(this, 'instrumental', i, '')) === 'true')
 						form.set('instrumental', 'true');
 					form.set(
 						'audio',
@@ -7965,7 +7909,7 @@ export class Kinetune implements INodeType {
 					});
 				} else if (operation === 'createUpload') {
 					// A signed upload: the file is sent to it here, and its file_url goes in any *_url field.
-					const property = String(this.getNodeParameter('uploadBinaryProperty', i, 'data'));
+					const property = String(fieldValue(this, 'uploadBinaryProperty', i, 'data'));
 					const file = items[i].binary?.[property];
 					if (!file)
 						throw new NodeOperationError(
@@ -7994,16 +7938,16 @@ export class Kinetune implements INodeType {
 					result = await api.call(this, 'GET', '/api/v1/referrals');
 				else if (operation === 'claimReferralCode')
 					result = await api.call(this, 'POST', '/api/v1/referrals/claim', {
-						code: String(this.getNodeParameter('referralCode', i)).trim(),
+						code: String(fieldValue(this, 'referralCode', i)).trim(),
 					});
 				else if (operation === 'createOrganization')
 					result = await api.call(this, 'POST', '/api/v1/organizations', {
-						name: String(this.getNodeParameter('organizationName', i)).trim(),
-						type: String(this.getNodeParameter('organizationType', i)),
+						name: String(fieldValue(this, 'organizationName', i)).trim(),
+						type: String(fieldValue(this, 'organizationType', i)),
 					});
 				else if (operation === 'updateOrganization') {
-					const name = String(this.getNodeParameter('organizationNewName', i, '') || '').trim();
-					const type = String(this.getNodeParameter('organizationNewType', i, '') || '');
+					const name = String(fieldValue(this, 'organizationNewName', i, '') || '').trim();
+					const type = String(fieldValue(this, 'organizationNewType', i, '') || '');
 					if (!name && !type)
 						throw new NodeOperationError(this.getNode(), 'Set a new name, a type, or both', {
 							itemIndex: i,
@@ -8013,13 +7957,13 @@ export class Kinetune implements INodeType {
 						...(type ? { type } : {}),
 					});
 				} else if (operation === 'searchStock') {
-					const kind = String(this.getNodeParameter('stockKind', i, 'photo'));
-					const seconds = Number(this.getNodeParameter('stockSeconds', i, 0) || 0);
+					const kind = String(fieldValue(this, 'stockKind', i, 'photo'));
+					const seconds = Number(fieldValue(this, 'stockSeconds', i, 0) || 0);
 					const query = new URLSearchParams({
 						kind,
-						q: String(this.getNodeParameter('stockQuery', i, '')).trim(),
-						orientation: String(this.getNodeParameter('stockOrientation', i, 'portrait')),
-						page: String(this.getNodeParameter('stockPage', i, 1) || 1),
+						q: String(fieldValue(this, 'stockQuery', i, '')).trim(),
+						orientation: String(fieldValue(this, 'stockOrientation', i, 'portrait')),
+						page: String(fieldValue(this, 'stockPage', i, 1) || 1),
 					});
 					if (kind === 'video' && seconds > 0) query.set('seconds', String(seconds));
 					result = await api.call(this, 'GET', '/api/v1/stock?' + query.toString());
@@ -8027,12 +7971,12 @@ export class Kinetune implements INodeType {
 					result = await api.call(this, 'GET', '/api/v1/video-drafts');
 				else if (operation === 'deleteVideoDrafts') {
 					const query =
-						this.getNodeParameter('draftScope', i, 'one') === 'all'
+						fieldValue(this, 'draftScope', i, 'one') === 'all'
 							? new URLSearchParams(
 									Object.entries({
 										all: 'true',
-										song_id: String(this.getNodeParameter('draftSongId', i, '')).trim(),
-										type: String(this.getNodeParameter('draftType', i, '')),
+										song_id: String(fieldValue(this, 'draftSongId', i, '')).trim(),
+										type: String(fieldValue(this, 'draftType', i, '')),
 									}).filter(([, v]) => v),
 								)
 							: new URLSearchParams({ id: required('draftId', i) });
@@ -8041,14 +7985,12 @@ export class Kinetune implements INodeType {
 					await api.call(this, 'DELETE', '/api/v1/videos/' + id('videoId', i));
 					result = { deleted: true };
 				} else if (operation === 'shareVideo') {
-					const socials = Boolean(this.getNodeParameter('shareSocials', i, false));
-					const handle = socials
-						? String(this.getNodeParameter('shareCreditHandle', i, '')).trim()
-						: '';
+					const socials = Boolean(fieldValue(this, 'shareSocials', i, false));
+					const handle = socials ? String(fieldValue(this, 'shareCreditHandle', i, '')).trim() : '';
 					result = await api.call(this, 'POST', '/api/v1/videos/' + id('videoId', i) + '/share', {
 						socials,
 						...(handle ? { credit_handle: handle } : {}),
-						...(this.getNodeParameter('shareRightsConfirmed', i, false)
+						...(fieldValue(this, 'shareRightsConfirmed', i, false)
 							? { rights_confirmed: true }
 							: {}),
 					});
@@ -8058,14 +8000,14 @@ export class Kinetune implements INodeType {
 					result = await api.call(this, 'GET', '/api/v1/artists/' + id('artistId', i));
 				else if (operation === 'renameArtist')
 					result = await api.call(this, 'PATCH', '/api/v1/artists/' + id('artistId', i), {
-						name: String(this.getNodeParameter('newName', i)),
+						name: String(fieldValue(this, 'newName', i)),
 					});
 				else if (operation === 'findArtistInCatalog')
 					result = await api.call(
 						this,
 						'GET',
 						'/api/v1/catalog/artists?q=' +
-							encodeURIComponent(String(this.getNodeParameter('catalogQuery', i)).trim()),
+							encodeURIComponent(String(fieldValue(this, 'catalogQuery', i)).trim()),
 					);
 				else if (operation === 'linkArtist')
 					result = await api.call(
@@ -8073,12 +8015,12 @@ export class Kinetune implements INodeType {
 						'POST',
 						'/api/v1/artists/' + id('artistId', i) + '/catalog',
 						{
-							catalog_artist_id: String(this.getNodeParameter('catalogArtistId', i)).trim(),
-							catalog_confirmed: this.getNodeParameter('catalogConfirmed', i) === true,
+							catalog_artist_id: String(fieldValue(this, 'catalogArtistId', i)).trim(),
+							catalog_confirmed: fieldValue(this, 'catalogConfirmed', i) === true,
 						},
 					);
 				else if (operation === 'listReleasedSongs') {
-					const q = String(this.getNodeParameter('releasedQuery', i, '') || '').trim();
+					const q = String(fieldValue(this, 'releasedQuery', i, '') || '').trim();
 					result = await api.call(
 						this,
 						'GET',
@@ -8088,7 +8030,7 @@ export class Kinetune implements INodeType {
 							(q ? '?q=' + encodeURIComponent(q) : ''),
 					);
 				} else if (operation === 'importSongs') {
-					const trackIds = String(this.getNodeParameter('trackIds', i))
+					const trackIds = String(fieldValue(this, 'trackIds', i))
 						.split(/[\s,]+/)
 						.map((t) => t.trim())
 						.filter(Boolean);
@@ -8097,7 +8039,7 @@ export class Kinetune implements INodeType {
 						track_ids: trackIds,
 					});
 				} else if (operation === 'listSongImports') {
-					const status = String(this.getNodeParameter('importStatus', i, '') || '');
+					const status = String(fieldValue(this, 'importStatus', i, '') || '');
 					result = await api.call(
 						this,
 						'GET',
@@ -8108,17 +8050,17 @@ export class Kinetune implements INodeType {
 						this,
 						'GET',
 						'/api/v1/song-imports/' +
-							encodeURIComponent(String(this.getNodeParameter('importId', i)).trim()),
+							encodeURIComponent(String(fieldValue(this, 'importId', i)).trim()),
 					);
 				else if (operation === 'cancelSongImport')
 					result = await api.call(
 						this,
 						'DELETE',
 						'/api/v1/song-imports/' +
-							encodeURIComponent(String(this.getNodeParameter('importId', i)).trim()),
+							encodeURIComponent(String(fieldValue(this, 'importId', i)).trim()),
 					);
 				else if (operation === 'addSongImportAudio') {
-					const audioProperty = String(this.getNodeParameter('audioBinaryProperty', i));
+					const audioProperty = String(fieldValue(this, 'audioBinaryProperty', i));
 					const audio = items[i].binary?.[audioProperty];
 					if (!audio)
 						throw new NodeOperationError(
@@ -8139,7 +8081,7 @@ export class Kinetune implements INodeType {
 						url:
 							(await baseUrl(this)) +
 							'/api/v1/song-imports/' +
-							encodeURIComponent(String(this.getNodeParameter('importId', i)).trim()) +
+							encodeURIComponent(String(fieldValue(this, 'importId', i)).trim()) +
 							'/audio',
 						body: form,
 					});
@@ -8149,24 +8091,22 @@ export class Kinetune implements INodeType {
 				} else if (operation === 'getSong')
 					result = await api.call(this, 'GET', '/api/v1/songs/' + id('analysisSongId', i));
 				else if (operation === 'renameSong') {
-					const instrumental = String(this.getNodeParameter('instrumental', i, ''));
+					const instrumental = String(fieldValue(this, 'instrumental', i, ''));
 					result = await api.call(this, 'PATCH', '/api/v1/songs/' + id('analysisSongId', i), {
-						title: String(this.getNodeParameter('newName', i)),
+						title: String(fieldValue(this, 'newName', i)),
 						...(instrumental ? { instrumental: instrumental === 'true' } : {}),
 					});
 				} else if (operation === 'setSongCover') {
 					const path = '/api/v1/songs/' + id('analysisSongId', i) + '/cover';
-					if (String(this.getNodeParameter('coverSource', i, 'binary')) === 'url') {
-						const url = String(this.getNodeParameter('coverUrl', i, '') || '').trim();
+					if (String(fieldValue(this, 'coverSource', i, 'binary')) === 'url') {
+						const url = String(fieldValue(this, 'coverUrl', i, '') || '').trim();
 						if (!url)
 							throw new NodeOperationError(this.getNode(), 'Cover URL is required', {
 								itemIndex: i,
 							});
 						result = await api.call(this, 'POST', path, { cover_art_url: url });
 					} else {
-						const property = String(
-							this.getNodeParameter('newCoverBinaryProperty', i, 'cover'),
-						).trim();
+						const property = String(fieldValue(this, 'newCoverBinaryProperty', i, 'cover')).trim();
 						const cover = items[i].binary?.[property];
 						if (!cover)
 							throw new NodeOperationError(
@@ -8189,44 +8129,44 @@ export class Kinetune implements INodeType {
 						});
 					}
 				} else if (operation === 'writeSongLyrics') {
-					const language = String(this.getNodeParameter('songLanguage', i, '') || '')
+					const language = String(fieldValue(this, 'songLanguage', i, '') || '')
 						.trim()
 						.toLowerCase();
-					const style = String(this.getNodeParameter('songStyle', i, '') || '').trim();
+					const style = String(fieldValue(this, 'songStyle', i, '') || '').trim();
 					result = await api.call(this, 'POST', '/api/v1/song-lyrics', {
 						artist_id: locatorValue(this, 'songArtistId', i),
-						idea: String(this.getNodeParameter('songIdea', i, '')).trim(),
+						idea: String(fieldValue(this, 'songIdea', i, '')).trim(),
 						...(language ? { language } : {}),
 						...(style ? { style } : {}),
-						model: String(this.getNodeParameter('songModel', i, 'mureka-v9-5')),
+						model: String(fieldValue(this, 'songModel', i, 'mureka-v9-5')),
 						pick: {
-							style: Boolean(this.getNodeParameter('songPickStyle', i, true)),
-							voice: Boolean(this.getNodeParameter('songPickVoice', i, true)),
+							style: Boolean(fieldValue(this, 'songPickStyle', i, true)),
+							voice: Boolean(fieldValue(this, 'songPickVoice', i, true)),
 						},
-						credits: Number(this.getNodeParameter('songCredits', i, 0)),
+						credits: Number(fieldValue(this, 'songCredits', i, 0)),
 					});
 				} else if (operation === 'quoteNewSong' || operation === 'makeSong') {
-					const source = String(this.getNodeParameter('songLyricsSource', i, 'mine')),
-						length = Math.trunc(Number(this.getNodeParameter('songLength', i, 0)) || 0);
-					const voice = String(this.getNodeParameter('songVoice', i, 'new')),
+					const source = String(fieldValue(this, 'songLyricsSource', i, 'mine')),
+						length = Math.trunc(Number(fieldValue(this, 'songLength', i, 0)) || 0);
+					const voice = String(fieldValue(this, 'songVoice', i, 'new')),
 						title =
 							operation === 'makeSong'
-								? String(this.getNodeParameter('songTitle', i, '') || '').trim()
+								? String(fieldValue(this, 'songTitle', i, '') || '').trim()
 								: '';
 					const body = {
 						artist_id: locatorValue(this, 'songArtistId', i),
-						model: String(this.getNodeParameter('songModel', i, 'mureka-v9-5')),
+						model: String(fieldValue(this, 'songModel', i, 'mureka-v9-5')),
 						lyrics:
 							source === 'none'
 								? { source }
-								: { source, text: String(this.getNodeParameter('songLyrics', i, '') || '') },
-						style: String(this.getNodeParameter('songStyle', i, '')).trim(),
+								: { source, text: String(fieldValue(this, 'songLyrics', i, '') || '') },
+						style: String(fieldValue(this, 'songStyle', i, '')).trim(),
 						voice:
 							voice === 'artist'
 								? { use: 'artist' }
-								: { use: 'new', gender: String(this.getNodeParameter('songGender', i, 'any')) },
+								: { use: 'new', gender: String(fieldValue(this, 'songGender', i, 'any')) },
 						length: length > 0 ? length : 'auto',
-						takes: Math.trunc(Number(this.getNodeParameter('songTakes', i, 2)) || 2),
+						takes: Math.trunc(Number(fieldValue(this, 'songTakes', i, 2)) || 2),
 						...(title ? { title } : {}),
 					};
 					result =
@@ -8234,7 +8174,7 @@ export class Kinetune implements INodeType {
 							? await api.call(this, 'POST', '/api/v1/song-creations/quote', body)
 							: await api.call(this, 'POST', '/api/v1/song-creations', {
 									...body,
-									credits: Number(this.getNodeParameter('songCredits', i, 0)),
+									credits: Number(fieldValue(this, 'songCredits', i, 0)),
 								});
 				} else if (operation === 'getSongCreation')
 					result = await api.call(this, 'GET', '/api/v1/song-creations/' + id('songCreationId', i));
@@ -8270,7 +8210,7 @@ export class Kinetune implements INodeType {
 							'/song-draft',
 					);
 				else if (operation === 'saveSongCreationDraft') {
-					const raw = this.getNodeParameter('songDraftForm', i, '{}');
+					const raw = fieldValue(this, 'songDraftForm', i, '{}');
 					const form = typeof raw === 'string' ? JSON.parse(raw || '{}') : raw;
 					result = await api.call(
 						this,
@@ -8289,19 +8229,19 @@ export class Kinetune implements INodeType {
 							'/voice',
 					);
 				else if (operation === 'setArtistVoice') {
-					const source = String(this.getNodeParameter('voiceSource', i, 'song')),
-						aiMade = Boolean(this.getNodeParameter('voiceAiMade', i, false));
+					const source = String(fieldValue(this, 'voiceSource', i, 'song')),
+						aiMade = Boolean(fieldValue(this, 'voiceAiMade', i, false));
 					const songId =
 							source === 'upload'
 								? ''
-								: String(this.getNodeParameter('voiceSongId', i, '') || '').trim(),
+								: String(fieldValue(this, 'voiceSongId', i, '') || '').trim(),
 						upload =
 							source === 'upload'
-								? String(this.getNodeParameter('voiceUploadUrl', i, '') || '').trim()
+								? String(fieldValue(this, 'voiceUploadUrl', i, '') || '').trim()
 								: '';
 					const phrase = aiMade
 						? ''
-						: String(this.getNodeParameter('voicePhraseUrl', i, '') || '').trim();
+						: String(fieldValue(this, 'voicePhraseUrl', i, '') || '').trim();
 					result = await api.call(
 						this,
 						'POST',
@@ -8311,14 +8251,14 @@ export class Kinetune implements INodeType {
 						{
 							source,
 							ai_made: aiMade,
-							credits: Number(this.getNodeParameter('songCredits', i, 0)),
+							credits: Number(fieldValue(this, 'songCredits', i, 0)),
 							...(songId ? { song_id: songId } : {}),
 							...(upload ? { upload_url: upload } : {}),
 							...(aiMade
 								? {}
 								: {
 										consent: {
-											confirmed: Boolean(this.getNodeParameter('voiceConsent', i, false)),
+											confirmed: Boolean(fieldValue(this, 'voiceConsent', i, false)),
 											...(phrase ? { phrase_url: phrase } : {}),
 										},
 									}),
@@ -8329,20 +8269,18 @@ export class Kinetune implements INodeType {
 						this,
 						'GET',
 						'/api/v1/cover-requests/quote?count=' +
-							Math.trunc(Number(this.getNodeParameter('coverCount', i, 1)) || 1),
+							Math.trunc(Number(fieldValue(this, 'coverCount', i, 1)) || 1),
 					);
 				else if (operation === 'makeCovers') {
 					const songId = required('songId', i);
-					const credits = Number(this.getNodeParameter('coverCredits', i, 0));
-					const vibes = this.getNodeParameter('coverVibes', i, []) as string[];
-					const words = String(this.getNodeParameter('coverWords', i, 'none'));
-					const style = String(this.getNodeParameter('coverStyle', i, 'auto'));
-					const idea = String(this.getNodeParameter('coverIdea', i, '') || '').trim();
-					const artist = String(this.getNodeParameter('coverArtist', i, 'auto'));
+					const credits = Number(fieldValue(this, 'coverCredits', i, 0));
+					const vibes = fieldValue(this, 'coverVibes', i, []) as string[];
+					const words = String(fieldValue(this, 'coverWords', i, 'none'));
+					const style = String(fieldValue(this, 'coverStyle', i, 'auto'));
+					const idea = String(fieldValue(this, 'coverIdea', i, '') || '').trim();
+					const artist = String(fieldValue(this, 'coverArtist', i, 'auto'));
 					const outfit =
-						artist === 'always'
-							? String(this.getNodeParameter('coverOutfit', i, '') || '').trim()
-							: '';
+						artist === 'always' ? String(fieldValue(this, 'coverOutfit', i, '') || '').trim() : '';
 					if (!(credits > 0))
 						throw new NodeOperationError(
 							this.getNode(),
@@ -8359,7 +8297,7 @@ export class Kinetune implements INodeType {
 						);
 					result = await api.call(this, 'POST', '/api/v1/cover-requests', {
 						song_id: songId,
-						count: Math.trunc(Number(this.getNodeParameter('coverCount', i, 1)) || 1),
+						count: Math.trunc(Number(fieldValue(this, 'coverCount', i, 1)) || 1),
 						style,
 						...(vibes.length ? { vibes } : {}),
 						artist,
@@ -8371,8 +8309,8 @@ export class Kinetune implements INodeType {
 				} else if (operation === 'getCoverRequest')
 					result = await api.call(this, 'GET', '/api/v1/cover-requests/' + id('coverRequestId', i));
 				else if (operation === 'redrawCover') {
-					const note = String(this.getNodeParameter('coverNote', i, '') || '').trim();
-					const credits = Number(this.getNodeParameter('coverCredits', i, 0));
+					const note = String(fieldValue(this, 'coverNote', i, '') || '').trim();
+					const credits = Number(fieldValue(this, 'coverCredits', i, 0));
 					if (!note)
 						throw new NodeOperationError(this.getNode(), 'A redraw needs a note', { itemIndex: i });
 					if (!(credits > 0))
@@ -8448,7 +8386,7 @@ export class Kinetune implements INodeType {
 						'/api/v1/songs/' + id('analysisSongId', i) + '/analysis',
 					);
 				else if (operation === 'setSongLyrics') {
-					const lyrics = String(this.getNodeParameter('lyrics', i, '') || '').trim();
+					const lyrics = String(fieldValue(this, 'lyrics', i, '') || '').trim();
 					if (!lyrics)
 						throw new NodeOperationError(this.getNode(), 'Lyrics are required', { itemIndex: i });
 					result = await api.call(
@@ -8459,8 +8397,8 @@ export class Kinetune implements INodeType {
 					);
 				} else if (operation === 'listIdeas') {
 					const query = new URLSearchParams({
-						limit: String(this.getNodeParameter('ideaLimit', i, 30)),
-						sort: String(this.getNodeParameter('ideaSort', i, 'top')),
+						limit: String(fieldValue(this, 'ideaLimit', i, 30)),
+						sort: String(fieldValue(this, 'ideaSort', i, 'top')),
 					});
 					for (const [key, name] of [
 						['q', 'ideaSearch'],
@@ -8468,10 +8406,10 @@ export class Kinetune implements INodeType {
 						['area', 'ideaListArea'],
 						['cursor', 'ideaCursor'],
 					] as const) {
-						const value = String(this.getNodeParameter(name, i, '') || '').trim();
+						const value = String(fieldValue(this, name, i, '') || '').trim();
 						if (value) query.set(key, value);
 					}
-					if (this.getNodeParameter('ideaYours', i, false)) query.set('yours', 'true');
+					if (fieldValue(this, 'ideaYours', i, false)) query.set('yours', 'true');
 					result = await api.call(this, 'GET', '/api/v1/community/ideas?' + query.toString());
 				} else if (operation === 'getIdea')
 					result = await api.call(this, 'GET', '/api/v1/community/ideas/' + id('ideaId', i));
@@ -8500,17 +8438,17 @@ export class Kinetune implements INodeType {
 						'/api/v1/community/ideas/' + id('ideaId', i) + '/follow',
 					);
 				else if (operation === 'suggestIdea') {
-					const body = String(this.getNodeParameter('ideaBody', i, '') || '').trim();
+					const body = String(fieldValue(this, 'ideaBody', i, '') || '').trim();
 					result = await api.call(this, 'POST', '/api/v1/ideas', {
-						title: String(this.getNodeParameter('ideaTitle', i)).trim(),
+						title: String(fieldValue(this, 'ideaTitle', i)).trim(),
 						...(body ? { body } : {}),
-						area: String(this.getNodeParameter('ideaArea', i, 'everything')),
+						area: String(fieldValue(this, 'ideaArea', i, 'everything')),
 					});
 				} else if (operation === 'transcribeSong') {
 					const path = '/api/v1/songs/' + id('analysisSongId', i) + '/transcription';
-					const credits = Number(this.getNodeParameter('transcribeCredits', i, 0)),
-						language = String(this.getNodeParameter('transcribeLanguage', i, '') || '').trim();
-					const vocals = Boolean(this.getNodeParameter('transcribeVocals', i, false));
+					const credits = Number(fieldValue(this, 'transcribeCredits', i, 0)),
+						language = String(fieldValue(this, 'transcribeLanguage', i, '') || '').trim();
+					const vocals = Boolean(fieldValue(this, 'transcribeVocals', i, false));
 					result =
 						credits > 0
 							? await api.call(this, 'POST', path, {
@@ -8520,7 +8458,7 @@ export class Kinetune implements INodeType {
 								})
 							: { ...((await api.call(this, 'GET', path)) as Json), transcribed: false };
 				} else if (operation === 'setSongWords') {
-					const raw = this.getNodeParameter('songWords', i, '[]');
+					const raw = fieldValue(this, 'songWords', i, '[]');
 					let words: unknown;
 					try {
 						words = typeof raw === 'string' ? JSON.parse(raw) : raw;
@@ -8557,12 +8495,12 @@ export class Kinetune implements INodeType {
 						['tone', 'briefTone'],
 						['setting', 'briefSetting'],
 					] as const) {
-						const value = String(this.getNodeParameter(name, i, '') || '').trim();
+						const value = String(fieldValue(this, name, i, '') || '').trim();
 						if (value) body[key] = value;
 					}
 					const moods = (
 						(
-							this.getNodeParameter('briefMoodArc', i, {}) as {
+							fieldValue(this, 'briefMoodArc', i, {}) as {
 								section?: Array<{ section?: string; feeling?: string }>;
 							}
 						).section ?? []
@@ -8592,7 +8530,7 @@ export class Kinetune implements INodeType {
 						'/api/v1/songs/' + id('analysisSongId', i) + '/brief',
 					);
 				else if (operation === 'setArtistImage') {
-					const crop = this.getNodeParameter('pictureCrop', i, {}) as {
+					const crop = fieldValue(this, 'pictureCrop', i, {}) as {
 						x?: number;
 						y?: number;
 						size?: number;
@@ -8602,8 +8540,8 @@ export class Kinetune implements INodeType {
 							? { crop: { x: crop.x ?? 0, y: crop.y ?? 0, size: crop.size ?? 1 } }
 							: {};
 					const path = '/api/v1/artists/' + id('artistId', i) + '/image';
-					if (String(this.getNodeParameter('artistImageSource', i, 'binary')) === 'url') {
-						const url = String(this.getNodeParameter('artistImageUrl', i, '') || '').trim();
+					if (String(fieldValue(this, 'artistImageSource', i, 'binary')) === 'url') {
+						const url = String(fieldValue(this, 'artistImageUrl', i, '') || '').trim();
 						if (!url)
 							throw new NodeOperationError(this.getNode(), 'Image URL is required', {
 								itemIndex: i,
@@ -8611,7 +8549,7 @@ export class Kinetune implements INodeType {
 						result = await api.call(this, 'POST', path, { image_url: url, ...square });
 					} else {
 						const property = String(
-							this.getNodeParameter('artistImageBinaryProperty', i, 'data'),
+							fieldValue(this, 'artistImageBinaryProperty', i, 'data'),
 						).trim();
 						const image = items[i].binary?.[property];
 						if (!image)
@@ -8648,20 +8586,20 @@ export class Kinetune implements INodeType {
 						'/api/v1/artists/' + id('artistId', i) + '/profiles',
 					);
 				else if (operation === 'addArtistProfile') {
-					const platform = String(this.getNodeParameter('profilePlatform', i, '') || '').trim();
-					const title = String(this.getNodeParameter('profileTitle', i, '') || '').trim();
+					const platform = String(fieldValue(this, 'profilePlatform', i, '') || '').trim();
+					const title = String(fieldValue(this, 'profileTitle', i, '') || '').trim();
 					result = await api.call(
 						this,
 						'POST',
 						'/api/v1/artists/' + id('artistId', i) + '/profiles',
 						{
-							url: String(this.getNodeParameter('profileUrl', i)).trim(),
+							url: String(fieldValue(this, 'profileUrl', i)).trim(),
 							...(platform ? { platform } : {}),
 							...(title ? { title } : {}),
 						},
 					);
 				} else if (operation === 'reorderArtistProfiles') {
-					const order = String(this.getNodeParameter('profileOrder', i))
+					const order = String(fieldValue(this, 'profileOrder', i))
 						.split(/[\s,]+/)
 						.map((t) => t.trim())
 						.filter(Boolean);
@@ -8676,7 +8614,7 @@ export class Kinetune implements INodeType {
 						{ order },
 					);
 				} else if (operation === 'updateArtistProfile' || operation === 'removeArtistProfile') {
-					const profileId = String(this.getNodeParameter('profileId', i)).trim();
+					const profileId = String(fieldValue(this, 'profileId', i)).trim();
 					if (!profileId)
 						throw new NodeOperationError(this.getNode(), 'Profile ID is required', {
 							itemIndex: i,
@@ -8687,7 +8625,7 @@ export class Kinetune implements INodeType {
 						await api.call(this, 'DELETE', path);
 						result = { removed: true };
 					} else {
-						const changes = this.getNodeParameter('profileChanges', i, {}) as {
+						const changes = fieldValue(this, 'profileChanges', i, {}) as {
 							url?: string;
 							title?: string;
 							state?: string;
@@ -8724,7 +8662,7 @@ export class Kinetune implements INodeType {
 					result = await api.call(this, 'GET', '/api/v1/artists/' + id('artistId', i) + '/page');
 				else if (operation === 'updateArtistPage') {
 					// The JSON holds any draft field (sections and the rest); the simple fields above it win.
-					const raw = this.getNodeParameter('pageJson', i, '{}');
+					const raw = fieldValue(this, 'pageJson', i, '{}');
 					let extra: unknown = raw;
 					if (typeof raw === 'string') {
 						try {
@@ -8739,23 +8677,21 @@ export class Kinetune implements INodeType {
 						throw new NodeOperationError(this.getNode(), 'More Page Fields must be a JSON object', {
 							itemIndex: i,
 						});
-					const body: Json = { ...(extra as Json) };
+					const body: Json = { ...(extra as Json), ...pageChanges(additionalOf(this, i)) };
 					delete body.artist_id;
-					const theme = String(this.getNodeParameter('pageTheme', i, '') || '');
+					const theme = String(fieldValue(this, 'pageTheme', i, '') || '');
 					if (theme) body.theme = theme;
-					const genres = String(this.getNodeParameter('pageGenres', i, '') || '')
+					const genres = String(fieldValue(this, 'pageGenres', i, '') || '')
 						.split(',')
 						.map((g) => g.trim())
 						.filter(Boolean);
 					if (genres.length) body.genres = genres;
-					const place = String(this.getNodeParameter('pagePlace', i, '') || '').trim();
+					const place = String(fieldValue(this, 'pagePlace', i, '') || '').trim();
 					if (place) body.place = place;
 					if (!Object.keys(body).length)
-						throw new NodeOperationError(
-							this.getNode(),
-							'Set a theme, genres, a place or More Page Fields',
-							{ itemIndex: i },
-						);
+						throw new NodeOperationError(this.getNode(), 'Set at least one field of the page', {
+							itemIndex: i,
+						});
 					result = await api.call(
 						this,
 						'PATCH',
@@ -8781,14 +8717,14 @@ export class Kinetune implements INodeType {
 						'/api/v1/artists/' + id('artistId', i) + '/page/unpublish',
 					);
 				else if (operation === 'getArtistPageStats') {
-					const days = Math.trunc(Number(this.getNodeParameter('statsDays', i, 30)) || 30);
+					const days = Math.trunc(Number(fieldValue(this, 'statsDays', i, 30)) || 30);
 					result = await api.call(
 						this,
 						'GET',
 						'/api/v1/artists/' + id('artistId', i) + '/page/stats?days=' + days,
 					);
 				} else if (operation === 'claimArtistHandle' || operation === 'checkHandle') {
-					const handle = String(this.getNodeParameter('handle', i))
+					const handle = String(fieldValue(this, 'handle', i))
 						.trim()
 						.replace(/^(https?:\/\/)?(www\.)?kinetune\.com\//i, '')
 						.replace(/^@/, '');
@@ -8801,7 +8737,7 @@ export class Kinetune implements INodeType {
 							'/api/v1/artists/' + id('artistId', i) + '/handle',
 							{
 								handle,
-								...(this.getNodeParameter('takeFromProfile', i, false) === true
+								...(fieldValue(this, 'takeFromProfile', i, false) === true
 									? { take_from_profile: true }
 									: {}),
 							},
@@ -8828,19 +8764,19 @@ export class Kinetune implements INodeType {
 						['moods', 'clipMoods'],
 						['folders', 'clipFolders'],
 					] as const) {
-						const list = commaList(this.getNodeParameter(name, i, ''));
+						const list = commaList(fieldValue(this, name, i, ''));
 						if (list.length) query.set(key, list.join(','));
 					}
 					const qs = query.toString();
 					result = await api.call(this, 'GET', '/api/v1/clips' + (qs ? '?' + qs : ''));
 				} else if (operation === 'generateClips') {
-					const text = (name: string) => String(this.getNodeParameter(name, i, '') || '').trim();
+					const text = (name: string) => String(fieldValue(this, name, i, '') || '').trim();
 					const prompt = text('clipPrompt'),
 						from = text('clipFrom'),
 						songId = text('clipSongId'),
 						who = text('clipWith'),
-						credits = Math.trunc(Number(this.getNodeParameter('clipCredits', i, 0)) || 0);
-					const kind = String(this.getNodeParameter('clipKind', i, 'video'));
+						credits = Math.trunc(Number(fieldValue(this, 'clipCredits', i, 0)) || 0);
+					const kind = String(fieldValue(this, 'clipKind', i, 'video'));
 					if (!prompt && !from)
 						throw new NodeOperationError(
 							this.getNode(),
@@ -8856,32 +8792,30 @@ export class Kinetune implements INodeType {
 					result = await api.call(this, 'POST', '/api/v1/clips/generate', {
 						...(prompt ? { prompt } : {}),
 						kind,
-						shape: String(this.getNodeParameter('clipGenerateShape', i, 'tall')),
-						count: Math.trunc(Number(this.getNodeParameter('clipCount', i, 1)) || 1),
+						shape: String(fieldValue(this, 'clipGenerateShape', i, 'tall')),
+						count: Math.trunc(Number(fieldValue(this, 'clipCount', i, 1)) || 1),
 						...(songId ? { song_id: songId } : {}),
 						...(from ? { from } : {}),
 						...(who ? { with: who } : {}),
-						...(kind === 'video' && String(this.getNodeParameter('clipModel', i, '')).trim()
-							? { model: String(this.getNodeParameter('clipModel', i, '')).trim() }
+						...(kind === 'video' && String(fieldValue(this, 'clipModel', i, '')).trim()
+							? { model: String(fieldValue(this, 'clipModel', i, '')).trim() }
 							: {}),
-						...(kind === 'video' && this.getNodeParameter('clipQuality', i, 'standard') === 'high'
+						...(kind === 'video' && fieldValue(this, 'clipQuality', i, 'standard') === 'high'
 							? { quality: 'high' }
 							: {}),
-						...(kind === 'video' && this.getNodeParameter('clipLoop', i, false)
-							? { loop: true }
-							: {}),
+						...(kind === 'video' && fieldValue(this, 'clipLoop', i, false) ? { loop: true } : {}),
 						...(text('clipStyle') ? { style: text('clipStyle') } : {}),
 						...(text('clipGenerateFolderId') ? { folder_id: text('clipGenerateFolderId') } : {}),
 						...(credits > 0 ? { credits } : {}),
 					});
 				} else if (operation === 'analyzeClips')
 					result = await api.call(this, 'POST', '/api/v1/clips/analyze', {
-						clip_ids: commaList(this.getNodeParameter('analyzeClipIds', i)),
-						behind: Boolean(this.getNodeParameter('analyzeBehind', i, false)),
+						clip_ids: commaList(fieldValue(this, 'analyzeClipIds', i)),
+						behind: Boolean(fieldValue(this, 'analyzeBehind', i, false)),
 					});
 				else if (operation === 'moveClips')
 					result = await api.call(this, 'POST', '/api/v1/clips/move', {
-						clip_ids: String(this.getNodeParameter('clipIds', i))
+						clip_ids: String(fieldValue(this, 'clipIds', i))
 							.split(',')
 							.map((x) => x.trim())
 							.filter(Boolean),
@@ -8895,7 +8829,7 @@ export class Kinetune implements INodeType {
 				else if (operation === 'listCanvasPresets')
 					result = await api.call(this, 'GET', '/api/v1/canvas-presets');
 				else if (operation === 'saveCanvasPreset') {
-					const raw = this.getNodeParameter('canvasPresetLook', i, '{}');
+					const raw = fieldValue(this, 'canvasPresetLook', i, '{}');
 					let look: unknown;
 					try {
 						look = typeof raw === 'string' ? JSON.parse(raw) : raw;
@@ -8903,12 +8837,12 @@ export class Kinetune implements INodeType {
 						throw new NodeOperationError(this.getNode(), 'Look must be JSON', { itemIndex: i });
 					}
 					result = await api.call(this, 'POST', '/api/v1/canvas-presets', {
-						name: String(this.getNodeParameter('canvasPresetName', i, '')).trim(),
+						name: String(fieldValue(this, 'canvasPresetName', i, '')).trim(),
 						look,
 					});
 				} else if (operation === 'renameCanvasPreset') {
 					await api.call(this, 'PATCH', '/api/v1/canvas-presets/' + id('canvasPresetId', i), {
-						name: String(this.getNodeParameter('canvasPresetName', i, '')).trim(),
+						name: String(fieldValue(this, 'canvasPresetName', i, '')).trim(),
 					});
 					result = { renamed: true };
 				} else if (operation === 'deleteCanvasPreset') {
@@ -8916,15 +8850,15 @@ export class Kinetune implements INodeType {
 					result = { deleted: true };
 				} else if (operation === 'createClipFolder')
 					result = await api.call(this, 'POST', '/api/v1/clip-folders', {
-						name: String(this.getNodeParameter('clipFolderName', i, '')).trim(),
+						name: String(fieldValue(this, 'clipFolderName', i, '')).trim(),
 					});
 				else if (operation === 'browseClipMood') {
 					const query = new URLSearchParams({
-						shape: String(this.getNodeParameter('clipBrowseShape', i, 'both')),
-						energy: String(this.getNodeParameter('clipEnergy', i, 'all')),
-						sort: String(this.getNodeParameter('clipSort', i, 'best')),
-						offset: String(Math.trunc(Number(this.getNodeParameter('clipOffset', i, 0)) || 0)),
-						limit: String(Math.trunc(Number(this.getNodeParameter('clipLimit', i, 60)) || 60)),
+						shape: String(fieldValue(this, 'clipBrowseShape', i, 'both')),
+						energy: String(fieldValue(this, 'clipEnergy', i, 'all')),
+						sort: String(fieldValue(this, 'clipSort', i, 'best')),
+						offset: String(Math.trunc(Number(fieldValue(this, 'clipOffset', i, 0)) || 0)),
+						limit: String(Math.trunc(Number(fieldValue(this, 'clipLimit', i, 60)) || 60)),
 					});
 					result = await api.call(
 						this,
@@ -8933,10 +8867,10 @@ export class Kinetune implements INodeType {
 					);
 				} else if (operation === 'clipRebound') {
 					const query = new URLSearchParams({
-						at: String(Number(this.getNodeParameter('reboundAt', i, 0)) || 0),
-						half: String(Number(this.getNodeParameter('reboundHalf', i, 4)) || 4),
-						speed: String(Number(this.getNodeParameter('reboundSpeed', i, 1)) || 1),
-						...(this.getNodeParameter('reboundSteady', i, false) ? { steady: 'true' } : {}),
+						at: String(Number(fieldValue(this, 'reboundAt', i, 0)) || 0),
+						half: String(Number(fieldValue(this, 'reboundHalf', i, 4)) || 4),
+						speed: String(Number(fieldValue(this, 'reboundSpeed', i, 1)) || 1),
+						...(fieldValue(this, 'reboundSteady', i, false) ? { steady: 'true' } : {}),
 					});
 					result = await api.call(
 						this,
@@ -8954,8 +8888,8 @@ export class Kinetune implements INodeType {
 					result = await api.call(this, 'GET', '/api/v1/clips/' + id('clipId', i) + '/steady');
 				else if (operation === 'clipBestSpot') {
 					const query = new URLSearchParams({
-						span: String(Number(this.getNodeParameter('loopSpan', i, 4)) || 4),
-						seam: String(Number(this.getNodeParameter('loopSeam', i, 0.75)) || 0),
+						span: String(Number(fieldValue(this, 'loopSpan', i, 4)) || 4),
+						seam: String(Number(fieldValue(this, 'loopSeam', i, 0.75)) || 0),
 					});
 					result = await api.call(
 						this,
@@ -8969,20 +8903,20 @@ export class Kinetune implements INodeType {
 						'/api/v1/clips/' +
 							id('clipId', i) +
 							'/similar?limit=' +
-							Math.trunc(Number(this.getNodeParameter('clipSimilarLimit', i, 24)) || 24),
+							Math.trunc(Number(fieldValue(this, 'clipSimilarLimit', i, 24)) || 24),
 					);
 				else if (operation === 'getClipFolder')
 					result = await api.call(this, 'GET', '/api/v1/clip-folders/' + id('clipFolderId', i));
 				else if (operation === 'renameClipFolder') {
 					await api.call(this, 'PATCH', '/api/v1/clip-folders/' + id('clipFolderId', i), {
-						name: String(this.getNodeParameter('clipFolderName', i, '')).trim(),
+						name: String(fieldValue(this, 'clipFolderName', i, '')).trim(),
 					});
 					result = { renamed: true };
 				} else if (operation === 'deleteClipFolder') {
 					await api.call(this, 'DELETE', '/api/v1/clip-folders/' + id('clipFolderId', i));
 					result = { deleted: true };
 				} else if (operation === 'importClips') {
-					const source = String(this.getNodeParameter('clipImportSource', i, 'url'));
+					const source = String(fieldValue(this, 'clipImportSource', i, 'url'));
 					const [key, name] = (
 						{
 							url: ['url', 'clipImportUrl'],
@@ -8991,7 +8925,7 @@ export class Kinetune implements INodeType {
 							musicVideo: ['video_id', 'clipImportVideoId'],
 						} as Record<string, [string, string]>
 					)[source] ?? ['url', 'clipImportUrl'];
-					const value = String(this.getNodeParameter(name, i, '') || '').trim();
+					const value = String(fieldValue(this, name, i, '') || '').trim();
 					if (!value)
 						throw new NodeOperationError(this.getNode(), 'What to import is required', {
 							itemIndex: i,
@@ -9003,10 +8937,10 @@ export class Kinetune implements INodeType {
 						{ [key]: value },
 					);
 				} else if (operation === 'listCharacters') {
-					const artistId = String(this.getNodeParameter('characterArtistId', i, '')).trim();
+					const artistId = String(fieldValue(this, 'characterArtistId', i, '')).trim();
 					const field =
 						{ artist: 'artist_id', owner: 'owner_artist_id', for: 'for_artist_id' }[
-							String(this.getNodeParameter('characterListScope', i, 'artist'))
+							String(fieldValue(this, 'characterListScope', i, 'artist'))
 						] ?? 'artist_id';
 					result = await api.call(
 						this,
@@ -9017,11 +8951,11 @@ export class Kinetune implements INodeType {
 				} else if (['getFaceCheck', 'startFaceCheck', 'withdrawFaceCheck'].includes(operation)) {
 					const path =
 						'/api/v1/characters/' +
-						encodeURIComponent(String(this.getNodeParameter('faceCheckCharacterId', i)).trim()) +
+						encodeURIComponent(String(fieldValue(this, 'faceCheckCharacterId', i)).trim()) +
 						'/face-check';
-					const model = String(this.getNodeParameter('faceCheckModel', i));
+					const model = String(fieldValue(this, 'faceCheckModel', i));
 					if (operation === 'startFaceCheck') {
-						if (!this.getNodeParameter('faceCheckConsent', i, false))
+						if (!fieldValue(this, 'faceCheckConsent', i, false))
 							throw new NodeOperationError(
 								this.getNode(),
 								'The person must agree to the face check first',
@@ -9036,21 +8970,21 @@ export class Kinetune implements INodeType {
 					result = await api.call(this, 'GET', '/api/v1/character-requests');
 				else if (
 					operation === 'startCharacter' &&
-					this.getNodeParameter('characterMode', i, 'generate') === 'describe'
+					fieldValue(this, 'characterMode', i, 'generate') === 'describe'
 				) {
 					result = await api.call(this, 'POST', '/api/v1/character-requests', {
 						mode: 'describe',
-						description: String(this.getNodeParameter('characterDescription', i)).trim(),
+						description: String(fieldValue(this, 'characterDescription', i)).trim(),
 					});
 				} else if (operation === 'startCharacter') {
-					if (!this.getNodeParameter('characterRights', i, false))
+					if (!fieldValue(this, 'characterRights', i, false))
 						throw new NodeOperationError(
 							this.getNode(),
 							'Confirm you have the rights to use these images',
 							{ itemIndex: i },
 						);
-					const mode = String(this.getNodeParameter('characterMode', i, 'generate'));
-					const properties = String(this.getNodeParameter('characterBinaryProperties', i))
+					const mode = String(fieldValue(this, 'characterMode', i, 'generate'));
+					const properties = String(fieldValue(this, 'characterBinaryProperties', i))
 						.split(',')
 						.map((p) => p.trim())
 						.filter(Boolean);
@@ -9089,61 +9023,59 @@ export class Kinetune implements INodeType {
 				) {
 					const path =
 						'/api/v1/character-requests/' +
-						encodeURIComponent(String(this.getNodeParameter('characterRequestId', i)).trim());
+						encodeURIComponent(String(fieldValue(this, 'characterRequestId', i)).trim());
 					if (operation === 'getCharacterRequest') result = await api.call(this, 'GET', path);
 					else if (operation === 'discardCharacterRequest') {
 						await api.call(this, 'DELETE', path);
 						result = { discarded: true };
 					} else if (operation === 'drawCharacterSheet') {
-						const outfit = String(this.getNodeParameter('characterOutfit', i, '')).trim(),
-							note = String(this.getNodeParameter('characterNote', i, '')).trim();
+						const outfit = String(fieldValue(this, 'characterOutfit', i, '')).trim(),
+							note = String(fieldValue(this, 'characterNote', i, '')).trim();
 						result = await api.call(this, 'POST', path + '/draw', {
-							credits: Number(this.getNodeParameter('characterCredits', i)),
+							credits: Number(fieldValue(this, 'characterCredits', i)),
 							...(outfit ? { outfit } : {}),
 							...(note ? { note } : {}),
 						});
 					} else if (operation === 'keepCharacter') {
-						const artistId = String(this.getNodeParameter('characterArtistId', i, '')).trim(),
-							name = String(this.getNodeParameter('characterName', i, '')).trim();
-						const person = String(this.getNodeParameter('characterPerson', i, ''));
-						const owner = String(this.getNodeParameter('characterOwnerId', i, '')).trim();
+						const artistId = String(fieldValue(this, 'characterArtistId', i, '')).trim(),
+							name = String(fieldValue(this, 'characterName', i, '')).trim();
+						const person = String(fieldValue(this, 'characterPerson', i, ''));
+						const owner = String(fieldValue(this, 'characterOwnerId', i, '')).trim();
 						result = await api.call(this, 'POST', path + '/keep', {
 							...(artistId
 								? {
 										artist_id: artistId,
-										...(this.getNodeParameter('characterReplace', i, false)
-											? { replace: true }
-											: {}),
+										...(fieldValue(this, 'characterReplace', i, false) ? { replace: true } : {}),
 									}
 								: { name, ...(owner ? { owner_artist_id: owner } : {}) }),
-							...(this.getNodeParameter('kitShared', i, false) ? { shared: true } : {}),
+							...(fieldValue(this, 'kitShared', i, false) ? { shared: true } : {}),
 							...(person ? { ai_made: person === 'ai' } : {}),
 						});
 					}
 				} else if (operation === 'listKit') {
 					const query = new URLSearchParams();
 					const artistId = locatorValue(this, 'kitArtistId', i);
-					const kind = String(this.getNodeParameter('kitListKind', i, '') || '');
+					const kind = String(fieldValue(this, 'kitListKind', i, '') || '');
 					if (artistId)
 						query.set(
-							this.getNodeParameter('kitListScope', i, 'for') === 'own'
+							fieldValue(this, 'kitListScope', i, 'for') === 'own'
 								? 'owner_artist_id'
 								: 'artist_id',
 							artistId,
 						);
 					if (kind) query.set('kind', kind);
-					const q = String(this.getNodeParameter('kitSearch', i, '') || '').trim();
+					const q = String(fieldValue(this, 'kitSearch', i, '') || '').trim();
 					if (q) query.set('q', q);
-					const limit = Math.trunc(Number(this.getNodeParameter('kitLimit', i, 0)) || 0),
-						offset = Math.trunc(Number(this.getNodeParameter('kitOffset', i, 0)) || 0);
+					const limit = Math.trunc(Number(fieldValue(this, 'kitLimit', i, 0)) || 0),
+						offset = Math.trunc(Number(fieldValue(this, 'kitOffset', i, 0)) || 0);
 					if (limit > 0) query.set('limit', String(limit));
 					if (offset > 0) query.set('offset', String(offset));
 					const qs = query.toString();
 					result = await api.call(this, 'GET', '/api/v1/kit' + (qs ? '?' + qs : ''));
 				} else if (operation === 'addKitPiece') {
 					const fields = kitPieceFields(this, i);
-					const source = String(this.getNodeParameter('kitSource', i, 'binary'));
-					if (source !== 'stock' && !this.getNodeParameter('kitRights', i, false))
+					const source = String(fieldValue(this, 'kitSource', i, 'binary'));
+					if (source !== 'stock' && !fieldValue(this, 'kitRights', i, false))
 						throw new NodeOperationError(
 							this.getNode(),
 							'Confirm you have the rights to use this image',
@@ -9152,16 +9084,16 @@ export class Kinetune implements INodeType {
 					if (source === 'stock')
 						result = await api.call(this, 'POST', '/api/v1/kit', {
 							...fields,
-							stock_id: String(this.getNodeParameter('kitStockId', i, '')).trim(),
+							stock_id: String(fieldValue(this, 'kitStockId', i, '')).trim(),
 						});
 					else if (source === 'url')
 						result = await api.call(this, 'POST', '/api/v1/kit', {
 							...fields,
-							file_url: String(this.getNodeParameter('kitFileUrl', i, '')).trim(),
+							file_url: String(fieldValue(this, 'kitFileUrl', i, '')).trim(),
 							rights_confirmed: true,
 						});
 					else {
-						const property = String(this.getNodeParameter('kitBinaryProperty', i, 'data')).trim();
+						const property = String(fieldValue(this, 'kitBinaryProperty', i, 'data')).trim();
 						const image = items[i].binary?.[property];
 						if (!image)
 							throw new NodeOperationError(
@@ -9189,15 +9121,15 @@ export class Kinetune implements INodeType {
 				} else if (operation === 'getKitPiece')
 					result = await api.call(this, 'GET', '/api/v1/kit/' + id('kitId', i));
 				else if (operation === 'updateKitPiece') {
-					const text = (name: string) => String(this.getNodeParameter(name, i, '') || '').trim();
+					const text = (name: string) => String(fieldValue(this, name, i, '') || '').trim();
 					const changes = {
 						...(text('kitName') ? { name: text('kitName') } : {}),
 						...(text('kitHandle') ? { handle: text('kitHandle') } : {}),
 						...(text('kitDescription') ? { description: text('kitDescription') } : {}),
-						...cropOf(this.getNodeParameter('kitCrop', i, {}) as Json),
+						...cropOf(fieldValue(this, 'kitCrop', i, {}) as Json),
 						...(text('characterPerson') ? { ai_made: text('characterPerson') === 'ai' } : {}),
 						...(text('kitSharing') ? { shared: text('kitSharing') === 'shared' } : {}),
-						...(this.getNodeParameter('kitKeep', i, false) ? { kept: true } : {}),
+						...(fieldValue(this, 'kitKeep', i, false) ? { kept: true } : {}),
 					};
 					if (!Object.keys(changes).length)
 						throw new NodeOperationError(
@@ -9210,26 +9142,26 @@ export class Kinetune implements INodeType {
 					await api.call(this, 'DELETE', '/api/v1/kit/' + id('kitId', i));
 					result = { deleted: true };
 				} else if (operation === 'drawPlaceAngles') {
-					const angles = this.getNodeParameter('kitAngles', i, []) as string[],
-						confirm = Boolean(this.getNodeParameter('kitAnglesConfirm', i, false));
+					const angles = fieldValue(this, 'kitAngles', i, []) as string[],
+						confirm = Boolean(fieldValue(this, 'kitAnglesConfirm', i, false));
 					if (!angles.length)
 						throw new NodeOperationError(this.getNode(), 'Choose at least one angle', {
 							itemIndex: i,
 						});
-					const credits = confirm ? Number(this.getNodeParameter('kitAnglesCredits', i, 0)) : 0;
+					const credits = confirm ? Number(fieldValue(this, 'kitAnglesCredits', i, 0)) : 0;
 					result = await api.call(this, 'POST', `/api/v1/kit/${id('kitId', i)}/angles`, {
 						angles,
 						...(confirm ? { confirm: true } : {}),
 						...(credits > 0 ? { credits } : {}),
 					});
 				} else if (operation === 'describeKitPiece') {
-					const confirm = Boolean(this.getNodeParameter('kitAnglesConfirm', i, false)),
-						credits = confirm ? Number(this.getNodeParameter('kitAnglesCredits', i, 0)) : 0;
+					const confirm = Boolean(fieldValue(this, 'kitAnglesConfirm', i, false)),
+						credits = confirm ? Number(fieldValue(this, 'kitAnglesCredits', i, 0)) : 0;
 					result = await api.call(this, 'POST', '/api/v1/kit/describe', {
 						owner_artist_id: locatorValue(this, 'kitArtistId', i),
-						kind: String(this.getNodeParameter('kitKind', i, 'prop')),
-						name: String(this.getNodeParameter('kitName', i, '')).trim(),
-						description: String(this.getNodeParameter('kitDescribeText', i, '')).trim(),
+						kind: String(fieldValue(this, 'kitKind', i, 'prop')),
+						name: String(fieldValue(this, 'kitName', i, '')).trim(),
+						description: String(fieldValue(this, 'kitDescribeText', i, '')).trim(),
 						...(confirm ? { confirm: true } : {}),
 						...(credits > 0 ? { credits } : {}),
 					});
@@ -9250,7 +9182,7 @@ export class Kinetune implements INodeType {
 				} else if (operation === 'drawCast') {
 					const people = (
 						(
-							this.getNodeParameter('castPeople', i, {}) as {
+							fieldValue(this, 'castPeople', i, {}) as {
 								person?: Array<{
 									index: number;
 									name?: string;
@@ -9276,7 +9208,7 @@ export class Kinetune implements INodeType {
 						this,
 						'POST',
 						`/api/v1/music-video-castings/${id('castingId', i)}/draw`,
-						{ credits: Number(this.getNodeParameter('castCredits', i, 0) || 0), people },
+						{ credits: Number(fieldValue(this, 'castCredits', i, 0) || 0), people },
 					);
 				} else
 					throw new NodeOperationError(this.getNode(), 'Unsupported operation', { itemIndex: i });

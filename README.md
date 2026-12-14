@@ -24,7 +24,9 @@
 Every operation of the [Kinetune](https://kinetune.com/?utm_source=github&utm_medium=readme&utm_campaign=n8n) app is here, and the node works as a tool for n8n's AI Agent too. Paid operations take the exact credits from a quote first, so a workflow never spends more than you saw.
 
 > [!TIP]
-> **New in 7.5.0:** edit a delivered music video by hand, free: **Get Music Video Edit** and **Edit Music Video**, then **Make Edited: Video ID** makes the new version. Lyric videos can hold the picture still (**Picture Moves to the Beat** off).
+> **New in 8.0.0:** a shorter form. Each operation shows what it needs; everything optional is under **Additional Fields**. Nodes already in your workflows keep their form and work as before.
+>
+> **7.5.0:** edit a delivered music video by hand, free: **Get Music Video Edit** and **Edit Music Video**, then **Make Edited: Video ID** makes the new version. Lyric videos can hold the picture still (**Picture Moves to the Beat** off).
 >
 > **6.4.0:** clips cut from a music video's sung shots keep their lip-sync: they play only on their own words in that song's lyric videos (**sync** on each clip). **List Videos** takes **Except Song**.
 >
@@ -76,7 +78,7 @@ Every operation of the [Kinetune](https://kinetune.com/?utm_source=github&utm_me
 
 ## Every operation
 
-Pick a **Resource** (Account, Artist, Artist Page, Character, Clip, Clip Folder, Cover, Idea, Kit, Look, Motion Video, Music Video Storyboard, Referral, Song, Song Creation, Song Import, Video), then its **Operation**. Workflows made with version 1 of the node keep their single Operation list.
+Pick a **Resource** (Account, Artist, Artist Page, Character, Clip, Clip Folder, Cover, Idea, Kit, Look, Motion Video, Music Video Storyboard, Referral, Song, Song Creation, Song Import, Video), then its **Operation**. What must be filled in is at the top of the form, and every other field named below is under **Additional Fields → Add Field**. Nodes added before 8.0.0 keep their own form, with every field shown.
 
 | Area | What you can do |
 |---|---|
@@ -126,7 +128,7 @@ Artist and song fields are searchable pickers: **From List** searches as you typ
 <br>
 
 - **Address:** claim or change the page's address (`kinetune.com/@handle`; **Check Page Address** first, and **Take From My Profile** moves your own username there).
-- **Draft:** get the page (address, status and draft), update the draft (theme, genres and place as fields, any other draft field such as `sections` as JSON; `sections` replaces the whole list), preview it as fans will see it.
+- **Draft:** get the page (address, status and draft), update the draft (theme, colors, font, layout, photo, genres, place, **Sections**, social links and tracking IDs, each its own field; only the fields you add change, and **Sections** replaces the whole list), preview it as fans will see it.
 - **Publishing:** publish it (owners and admins; only on the user's say-so) or unpublish it (everything is kept).
 - **Stats:** views, visitors, clicks and click rate by day, service, link and referrer.
 - **Profiles:** list the artist's links on other services (in page order, with the automatic search's state), add one (the service is recognised from the address), order, update (confirm, hide, show, retitle or correct), remove, and find them again (in the background, from the Apple Music connection). Profiles found automatically stay unconfirmed until the user says they are theirs.
@@ -352,6 +354,13 @@ A **Motion Video** is a music video made with code: worlds, light, camera and ty
 MIT
 
 ## Changelog
+
+### 8.0.0
+
+- Node version 3, for nodes you add from now on: required fields and the main choices are at the top, and every optional field is in one **Additional Fields** collection per operation.
+- Nodes already in your workflows (versions 1 and 2) are unchanged: same fields, same requests. To use the new form, add the node again.
+- **Update Artist Page** has a field for each part of the draft (sections, colors, font, buttons, layout, photo, social links, tracking IDs) instead of **More Page Fields (JSON)**. A field you don't add is kept; an empty one goes back to the theme's own.
+- **Create Song** without a cover file adds the song without cover art, unless you name a **Cover Binary Property**.
 
 ### 7.5.0
 
