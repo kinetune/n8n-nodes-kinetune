@@ -24,7 +24,9 @@
 Every operation of the [Kinetune](https://kinetune.com/?utm_source=github&utm_medium=readme&utm_campaign=n8n) app is here, and the node works as a tool for n8n's AI Agent too. Paid operations take the exact credits from a quote first, so a workflow never spends more than you saw.
 
 > [!TIP]
-> **New in 6.4.0:** clips cut from a music video's sung shots keep their lip-sync: they play only on their own words in that song's lyric videos (**sync** on each clip). **List Videos** takes **Except Song**.
+> **New in 7.5.0:** edit a delivered music video by hand, free: **Get Music Video Edit** and **Edit Music Video**, then **Make Edited: Video ID** makes the new version. Lyric videos can hold the picture still (**Picture Moves to the Beat** off).
+>
+> **6.4.0:** clips cut from a music video's sung shots keep their lip-sync: they play only on their own words in that song's lyric videos (**sync** on each clip). **List Videos** takes **Except Song**.
 >
 > **6.3.0:** **Import Clips** takes **Your Music Video**: one of your delivered music videos, cut at its shots (its end card left out), so its shots can play in your lyric videos. **List Videos** filters by **Status** (Delivered) and marks the music videos already **In Clip Folder**.
 
@@ -203,7 +205,8 @@ A **Lyric Video** is made from its song: left as it is, it is the song's draft (
 | **Visual** · **Visual Strength** | The draft's when empty; how strongly it shows over clips, 0.1 to 1. |
 | **Picture** | The draft's, **Clips** or **Visualizer** (the visual fills the frame). A song with no vocals makes a Visualizer. |
 | **Show Clips** · **Play the Song** | Off leaves the clips out (the video's ground in its colours) or the song out (a silent video). |
-| **Headline** | The lyric style's own unless you pick one. |
+| **Picture Moves to the Beat** | Off holds the picture still: no pulse, punch-in, shake or camera move. |
+| **Headline** | None unless you pick one. |
 
 <details>
 <summary><b>Clips options</b></summary>
@@ -304,6 +307,7 @@ While `revisable_until` (Get Video) is ahead:
 - **Price Music Video Revision** says what revising each shot costs (`shots[].credits`, the setup paid once as `base_credits`).
 - **Revise Music Video Shot** has the director rewrite a shot from its **Note**, free; add **More Shots**, each with its own note, to change several in one revision (up to 12).
 - Quote and create its plan id with the video's quality: only the shots made again are charged, and the revision is a new video.
+- **Get Music Video Edit** and **Edit Music Video** (while `editable_until` is ahead, free) change everything but the filming: which take each cut plays, a cover over any cut (with a picture nobody sings in), a part taken out of a shot nobody sings in (`plays`: the rest slows down to fill its time, at most by 30%), framing, filters, effects, transitions, the length and the release card. Change `edit` and give it back whole, then quote and create with **Make Edited: Video ID**: a new version, the first one of a video free.
 - A delivered music video's `shots[].frame_url` is a picture of each shot as it came out, and `music_video.review` is the director's notes: each shot that needs a fix or could be better, with `finding`, `at_seconds` and a ready revision `note` to pass to **Revise Music Video Shot** (an empty list: every shot passed).
 
 </details>
@@ -348,6 +352,13 @@ A **Motion Video** is a music video made with code: worlds, light, camera and ty
 MIT
 
 ## Changelog
+
+### 7.5.0
+
+- **Get Music Video Edit** and **Edit Music Video**: a delivered music video changed by hand, free; **Make Edited: Video ID** on Quote and Create Music Video makes it as a new version. A cut's `plays` takes a part out of a shot nobody sings in: the rest slows down to fill its time.
+- Motion videos can end on a release card.
+- Lyric videos take **Picture Moves to the Beat**: off holds the picture still.
+- **Headline** left as it is shows no headline (it used to show the lyric style's own). Pick one to show it.
 
 ### 7.4.0
 

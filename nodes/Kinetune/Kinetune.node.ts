@@ -632,11 +632,58 @@ function musicVideoIdeasRequest(ctx: IExecuteFunctions, index: number) {
 		...(wait ? {} : { wait: false }),
 	};
 }
+/** The release card a video ends on, showing these (none: no card). */
+const outroOf = (shown: string[], kind = 'director') =>
+	shown.length
+		? {
+				outro: {
+					display: {
+						title: shown.includes('title'),
+						artist: shown.includes('artist'),
+						cover: shown.includes('cover'),
+						badges: shown.includes('badges'),
+					},
+					...(kind !== 'director' ? { kind } : {}),
+				},
+			}
+		: {};
+/** A JSON field that holds an object (typed, or given by an expression). */
+function jsonObject(
+	ctx: IExecuteFunctions,
+	name: string,
+	index: number,
+	label: string,
+	holds: string,
+) {
+	const raw = ctx.getNodeParameter(name, index, '{}');
+	let value: unknown;
+	try {
+		value = typeof raw === 'string' ? JSON.parse(raw) : raw;
+	} catch {
+		throw new NodeOperationError(ctx.getNode(), `${label} must be JSON: ${holds}`, {
+			itemIndex: index,
+		});
+	}
+	if (!value || typeof value !== 'object' || Array.isArray(value))
+		throw new NodeOperationError(ctx.getNode(), `${label} must be a JSON object: ${holds}`, {
+			itemIndex: index,
+		});
+	return value as Record<string, unknown>;
+}
 // A music video from a plan (Plan ID: its brief replaces the fields) or from the brief. A test of the plan is one video, made at 480p
 // with no outro, so the outro is left out of it.
 function musicVideoRequest(ctx: IExecuteFunctions, index: number) {
 	const planId = String(ctx.getNodeParameter('musicPlanId', index, '') || '').trim();
 	const refinishId = String(ctx.getNodeParameter('musicRefinishId', index, '') || '').trim();
+	const editId = String(ctx.getNodeParameter('musicEditId', index, '') || '').trim();
+	// An edited video's new version: the saved edit says everything, its release card too.
+	if (editId)
+		return {
+			type: 'music-video',
+			variations: 1,
+			song_id: locatorValue(ctx, 'songId', index),
+			edit: { video_id: editId },
+		};
 	const test = Boolean(planId && !refinishId && ctx.getNodeParameter('musicTest', index, false));
 	const outro = test ? [] : (ctx.getNodeParameter('musicOutro', index, []) as string[]);
 	const outroKind = String(ctx.getNodeParameter('musicOutroKind', index, 'director') || 'director');
@@ -661,19 +708,7 @@ function musicVideoRequest(ctx: IExecuteFunctions, index: number) {
 							return casting ? { casting_id: casting } : {};
 						})(),
 					}),
-		...(outro.length
-			? {
-					outro: {
-						display: {
-							title: outro.includes('title'),
-							artist: outro.includes('artist'),
-							cover: outro.includes('cover'),
-							badges: outro.includes('badges'),
-						},
-						...(outroKind !== 'director' ? { kind: outroKind } : {}),
-					},
-				}
-			: {}),
+		...outroOf(outro, outroKind),
 	};
 }
 // A motion video: a plan's score rendered, in the formats chosen (none: the plan's own).
@@ -731,6 +766,7 @@ function motionVideoRequest(ctx: IExecuteFunctions, index: number) {
 			...(style ? { style } : {}),
 			...(artist ? { artist_on_screen: artist === 'on' } : {}),
 			...(cast !== undefined ? { cast } : {}),
+			...outroOf(ctx.getNodeParameter('motionAutoOutro', index, []) as string[]),
 		},
 		...(section
 			? {
@@ -791,6 +827,7 @@ function motionIdeasRequest(ctx: IExecuteFunctions, index: number) {
 		...(style ? { style } : {}),
 		...(artist ? { artist_on_screen: artist === 'on' } : {}),
 		...(cast ? { cast } : {}),
+		...outroOf(ctx.getNodeParameter('motionOutro', index, []) as string[]),
 		...(!planId || aspect !== '16:9' ? { aspect_ratio: aspect } : {}),
 		...(section
 			? {
@@ -954,6 +991,7 @@ function generationRequest(ctx: IExecuteFunctions, index: number) {
 			...(headline !== 'default' ? { headline } : {}),
 			...(ctx.getNodeParameter('showClips', index, true) === false ? { clips: false } : {}),
 			...(ctx.getNodeParameter('playSong', index, true) === false ? { song: false } : {}),
+			...(ctx.getNodeParameter('pictureMoves', index, true) === false ? { motion: false } : {}),
 			...(titleCard !== 'auto' ? { title_card: titleCard } : {}),
 			...scaleField('cover_scale', Number(ctx.getNodeParameter('coverSize', index, 100))),
 			...scaleField('text_scale', Number(ctx.getNodeParameter('textSize', index, 100))),
@@ -1032,6 +1070,8 @@ export const OPERATION_IDS: Record<string, string[]> = {
 	deleteMusicVideoLook: ['music_video_looks.archive'],
 	reviseMusicVideoShot: ['videos.revise_shot'],
 	priceMusicVideoRevision: ['videos.revision_prices'],
+	getMusicVideoEdit: ['videos.get_edit'],
+	editMusicVideo: ['videos.save_edit'],
 	swapMusicVideoPlace: ['music_video_plans.swap_place'],
 	checkMusicVideoModel: ['music_video_plans.check_model'],
 	switchMusicVideoModel: ['music_video_plans.switch_model'],
@@ -1474,6 +1514,14 @@ const lyricFields: INodeProperties[] = [
 		description: 'Whether the song plays in the video (off: a silent video)',
 	},
 	{
+		displayName: 'Picture Moves to the Beat',
+		name: 'pictureMoves',
+		type: 'boolean',
+		default: true,
+		description:
+			'Whether the picture moves with the beat (off: it holds still, with no pulse, punch-in, shake or camera move)',
+	},
+	{
 		displayName: 'Cover Size (%)',
 		name: 'coverSize',
 		type: 'number',
@@ -1515,13 +1563,14 @@ const lyricFields: INodeProperties[] = [
 		type: 'options',
 		options: [
 			{ name: 'Coming Soon', value: 'coming-soon' },
+			{ name: 'Default (None)', value: 'default' },
 			{ name: 'Listen Now', value: 'listen-now' },
 			{ name: 'New Release', value: 'new-release' },
 			{ name: 'None', value: 'none' },
 			{ name: 'Out Now', value: 'out-now' },
-			{ name: "The Style's Own", value: 'default' },
 		],
 		default: 'default',
+		description: 'A short line such as New Release. None unless you pick one.',
 	},
 	{
 		displayName: 'Title Card',
@@ -2043,6 +2092,13 @@ export const COVER_ARTIST = [
 	['Never', 'never', 'No one on the cover'],
 ].map(([name, value, description]) => ({ name, value, description }));
 
+/** What a release card can show. */
+const OUTRO_SHOWS = [
+	{ name: 'Cover Art', value: 'cover' },
+	{ name: 'Song Title', value: 'title' },
+	{ name: 'Artist Name', value: 'artist' },
+	{ name: 'Streaming Badges', value: 'badges' },
+];
 const musicSection = { musicLength: ['section'] };
 const musicBriefFields: INodeProperties[] = [
 	{
@@ -2132,12 +2188,7 @@ const musicBriefFields: INodeProperties[] = [
 		default: [],
 		description:
 			'End on a release card after the last shot (the song plays on under it), showing these (none: no outro). Free.',
-		options: [
-			{ name: 'Cover Art', value: 'cover' },
-			{ name: 'Song Title', value: 'title' },
-			{ name: 'Artist Name', value: 'artist' },
-			{ name: 'Streaming Badges', value: 'badges' },
-		],
+		options: OUTRO_SHOWS,
 		displayOptions: { show: { operation: ['quote', 'create'] } },
 	},
 	{
@@ -2168,6 +2219,15 @@ const musicBriefFields: INodeProperties[] = [
 		default: '',
 		description:
 			'Finish this delivered music video again with the outro above (or none): no shot made, setup only',
+		displayOptions: { show: { operation: ['quote', 'create'] } },
+	},
+	{
+		displayName: 'Make Edited: Video ID',
+		name: 'musicEditId',
+		type: 'string',
+		default: '',
+		description:
+			'Make the edit saved with Edit Music Video as a new version of this video (any of its versions): no shot made, the first one free. The other music video fields are left out.',
 		displayOptions: { show: { operation: ['quote', 'create'] } },
 	},
 	{
@@ -2543,6 +2603,16 @@ const motionVideoFields: INodeProperties[] = [
 		displayOptions: { show: { motionFrom: ['brief'] } },
 	},
 	{
+		displayName: 'Outro',
+		name: 'motionAutoOutro',
+		type: 'multiOptions',
+		default: [],
+		description:
+			'End on a release card after the last shot (the song plays on under it), showing these (none: no outro). Free.',
+		options: OUTRO_SHOWS,
+		displayOptions: { show: { motionFrom: ['brief'] } },
+	},
+	{
 		displayName: 'Visual Style',
 		name: 'motionAutoStyle',
 		type: 'options',
@@ -2829,6 +2899,20 @@ export const OPERATIONS = [
 		action: 'Price a music video revision',
 	},
 	{
+		name: 'Get Music Video Edit',
+		value: 'getMusicVideoEdit',
+		description:
+			'A delivered music video as its editor opens it: its cuts, takes, look and release card, and what making the next version costs',
+		action: 'Get a music video edit',
+	},
+	{
+		name: 'Edit Music Video',
+		value: 'editMusicVideo',
+		description:
+			'A delivered music video edited by hand (edit, as Get Music Video Edit gives it), free: quote and create it with Make Edited to get the new version',
+		action: 'Edit a music video',
+	},
+	{
 		name: 'List Storyboard Versions',
 		value: 'listMusicVideoVersions',
 		description: 'Every version of a storyboard, oldest first, with the note each was written from',
@@ -2912,7 +2996,7 @@ export const OPERATIONS = [
 		name: 'Edit Motion Video',
 		value: 'editMotionVideo',
 		description:
-			'A drawn draft edited by hand (its shots, look and captions, as Get Motion Video Preview gives them), free; the first edit is a new version, follow its ID',
+			'A drawn draft edited by hand (its shots, look, captions and release card, as Get Motion Video Preview gives them), free; the first edit is a new version, follow its ID',
 		action: 'Edit a motion video',
 	},
 	{
@@ -3887,6 +3971,8 @@ export const RESOURCES: { name: string; value: string; operations: string[] }[] 
 			'deleteMusicVideoPlan',
 			'priceMusicVideoRevision',
 			'reviseMusicVideoShot',
+			'getMusicVideoEdit',
+			'editMusicVideo',
 		],
 	},
 	{ name: 'Referral', value: 'referral', operations: ['getReferrals', 'claimReferralCode'] },
@@ -4156,6 +4242,16 @@ export class Kinetune implements INodeType {
 				displayOptions: { show: { operation: ['writeMotionVideoIdeas'] } },
 			},
 			{
+				displayName: 'Outro',
+				name: 'motionOutro',
+				type: 'multiOptions',
+				default: [],
+				description:
+					'End on a release card after the last shot (the song plays on under it), showing these (none: no outro). Free.',
+				options: OUTRO_SHOWS,
+				displayOptions: { show: { operation: ['writeMotionVideoIdeas'] } },
+			},
+			{
 				displayName: 'Visual Style',
 				name: 'motionStyle',
 				type: 'options',
@@ -4420,7 +4516,7 @@ export class Kinetune implements INodeType {
 				default: '{\n  "shots": [],\n  "look": {},\n  "lyrics": null\n}',
 				required: true,
 				description:
-					'The whole edit: shots, look and lyrics, as score holds them in Get Motion Video Preview, with what changed. Lyrics null or left out: no captions.',
+					'The whole edit: shots, look and lyrics, as score holds them in Get Motion Video Preview, with what changed. Lyrics null or left out: no captions. Card: the release card it ends on (null: none; left out: as it is).',
 				displayOptions: { show: { operation: ['editMotionVideo'] } },
 			},
 			{
@@ -4785,6 +4881,8 @@ export class Kinetune implements INodeType {
 							'deleteVideo',
 							'reviseMusicVideoShot',
 							'priceMusicVideoRevision',
+							'getMusicVideoEdit',
+							'editMusicVideo',
 							'saveMusicVideoLook',
 							'shareVideo',
 							'unshareVideo',
@@ -4840,6 +4938,26 @@ export class Kinetune implements INodeType {
 					{ name: 'Mine', value: 'mine' },
 				],
 				displayOptions: { show: { operation: ['listMusicVideoLooks'] } },
+			},
+			{
+				displayName: 'Edit (JSON)',
+				name: 'musicEdit',
+				type: 'json',
+				default: '{\n  "cuts": []\n}',
+				required: true,
+				description:
+					'The whole edit, as edit in Get Music Video Edit, with what changed: cuts, look, trim, card and fade. In a cut, plays {from, to} keeps that part of its shot, slowed to fill the cut.',
+				displayOptions: { show: { operation: ['editMusicVideo'] } },
+			},
+			{
+				displayName: 'Edited From',
+				name: 'musicEditAt',
+				type: 'string',
+				default: '',
+				placeholder: '2026-12-02T15:04:05.000Z',
+				description:
+					'Optional: the updated_at the edit was read with (Get Music Video Edit). When it changed since, nothing is saved.',
+				displayOptions: { show: { operation: ['editMusicVideo'] } },
 			},
 			{
 				displayName: 'Shot',
@@ -7625,30 +7743,10 @@ export class Kinetune implements INodeType {
 						{ picture: String(this.getNodeParameter('motionShotPicture', i, '')).trim() },
 					);
 				else if (operation === 'editMotionVideo') {
-					const raw = this.getNodeParameter('motionEdit', i, '{}'),
-						at = String(this.getNodeParameter('motionEditAt', i, '')).trim();
-					let edit: unknown;
-					try {
-						edit = typeof raw === 'string' ? JSON.parse(raw) : raw;
-					} catch {
-						throw new NodeOperationError(
-							this.getNode(),
-							'Edit must be JSON: shots, look and lyrics',
-							{ itemIndex: i },
-						);
-					}
-					if (!edit || typeof edit !== 'object' || Array.isArray(edit))
-						throw new NodeOperationError(
-							this.getNode(),
-							'Edit must be a JSON object: shots, look and lyrics',
-							{ itemIndex: i },
-						);
+					const at = String(this.getNodeParameter('motionEditAt', i, '')).trim(),
+						edit = jsonObject(this, 'motionEdit', i, 'Edit', 'shots, look and lyrics');
 					// A whole score from the preview can be given: only what an edit takes is sent.
-					const { shots, look, lyrics } = edit as {
-						shots?: unknown;
-						look?: unknown;
-						lyrics?: unknown;
-					};
+					const { shots, look, lyrics, card } = edit;
 					if (!Array.isArray(shots) || !shots.length || !look)
 						throw new NodeOperationError(
 							this.getNode(),
@@ -7659,7 +7757,13 @@ export class Kinetune implements INodeType {
 						this,
 						'PUT',
 						`/api/v1/motion-video-plans/${id('motionPlanId', i)}/edit`,
-						{ shots, look, lyrics: lyrics ?? null, ...(at ? { at } : {}) },
+						{
+							shots,
+							look,
+							lyrics: lyrics ?? null,
+							...(card === undefined ? {} : { card }),
+							...(at ? { at } : {}),
+						},
 					);
 				} else if (operation === 'castMotionVideo')
 					result = await api.call(
@@ -7730,7 +7834,18 @@ export class Kinetune implements INodeType {
 					);
 				else if (operation === 'priceMusicVideoRevision')
 					result = await api.call(this, 'GET', '/api/v1/videos/' + id('videoId', i) + '/revisions');
-				else if (operation === 'get')
+				else if (operation === 'getMusicVideoEdit')
+					result = await api.call(this, 'GET', '/api/v1/videos/' + id('videoId', i) + '/edit');
+				else if (operation === 'editMusicVideo') {
+					const at = String(this.getNodeParameter('musicEditAt', i, '')).trim(),
+						given = jsonObject(this, 'musicEdit', i, 'Edit', 'cuts, look, trim, card and fade');
+					// The whole answer of Get Music Video Edit can be given: only its edit is sent.
+					const edit = given.edit && typeof given.edit === 'object' ? given.edit : given;
+					result = await api.call(this, 'PUT', '/api/v1/videos/' + id('videoId', i) + '/edit', {
+						edit,
+						...(at ? { at } : {}),
+					});
+				} else if (operation === 'get')
 					result = await api.call(this, 'GET', '/api/v1/videos/' + id('videoId', i));
 				else if (operation === 'listVideos') {
 					const query = new URLSearchParams({
