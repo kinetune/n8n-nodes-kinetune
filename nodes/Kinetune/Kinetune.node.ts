@@ -5167,6 +5167,15 @@ const flatFields: INodeProperties[] = [
 		displayOptions: { show: { operation: ['linkArtist'] } },
 	},
 	{
+		displayName: 'Rename Artist to Profile Name',
+		name: 'renameToCatalogName',
+		type: 'boolean',
+		default: false,
+		description:
+			"Whether to rename the artist to the profile's exact name when it has another one (only once the user agreed). Off: a profile under another name is refused.",
+		displayOptions: { show: { operation: ['linkArtist'] } },
+	},
+	{
 		displayName: 'Search Released Songs',
 		name: 'releasedQuery',
 		type: 'string',
@@ -8017,6 +8026,9 @@ export class Kinetune implements INodeType {
 						{
 							catalog_artist_id: String(fieldValue(this, 'catalogArtistId', i)).trim(),
 							catalog_confirmed: fieldValue(this, 'catalogConfirmed', i) === true,
+							...(fieldValue(this, 'renameToCatalogName', i, false) === true
+								? { rename_to_catalog_name: true }
+								: {}),
 						},
 					);
 				else if (operation === 'listReleasedSongs') {

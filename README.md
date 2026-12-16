@@ -24,7 +24,9 @@
 Every operation of the [Kinetune](https://kinetune.com/?utm_source=github&utm_medium=readme&utm_campaign=n8n) app is here, and the node works as a tool for n8n's AI Agent too. Paid operations take the exact credits from a quote first, so a workflow never spends more than you saw.
 
 > [!TIP]
-> **New in 8.0.0:** a shorter form. Each operation shows what it needs; everything optional is under **Additional Fields**. Nodes already in your workflows keep their form and work as before.
+> **New in 8.1.0:** **Link Artist** takes **Rename Artist to Profile Name**: a profile under another name is connected and the artist takes its exact name.
+>
+> **8.0.0:** a shorter form. Each operation shows what it needs; everything optional is under **Additional Fields**. Nodes already in your workflows keep their form and work as before.
 >
 > **7.5.0:** edit a delivered music video by hand, free: **Get Music Video Edit** and **Edit Music Video**, then **Make Edited: Video ID** makes the new version. Lyric videos can hold the picture still (**Picture Moves to the Beat** off).
 >
@@ -354,6 +356,10 @@ A **Motion Video** is a music video made with code: worlds, light, camera and ty
 MIT
 
 ## Changelog
+
+### 8.1.0
+
+- **Link Artist** takes **Rename Artist to Profile Name** (under Additional Fields): when the catalog profile has another name, the artist is renamed to that exact name and connected in one step. Off, a different name is refused as before. Turn it on only once the user agreed to the rename.
 
 ### 8.0.0
 
