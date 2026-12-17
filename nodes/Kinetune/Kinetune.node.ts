@@ -666,7 +666,7 @@ function jsonObject(
 		});
 	return value as Record<string, unknown>;
 }
-// A music video from a plan (Plan ID: its brief replaces the fields) or from the brief. A test of the plan is one video, made at 480p
+// A music video from a plan (Plan ID: its brief replaces the fields) or from the brief. A test of the plan is one video, made at the model's lowest quality
 // with no outro, so the outro is left out of it.
 function musicVideoRequest(ctx: IExecuteFunctions, index: number) {
 	const planId = String(fieldValue(ctx, 'musicPlanId', index, '') || '').trim();
@@ -1058,6 +1058,7 @@ export const OPERATION_IDS: Record<string, string[]> = {
 	priceMusicVideoRevision: ['videos.revision_prices'],
 	getMusicVideoEdit: ['videos.get_edit'],
 	editMusicVideo: ['videos.save_edit'],
+	mergeMusicVideos: ['videos.merge'],
 	swapMusicVideoPlace: ['music_video_plans.swap_place'],
 	checkMusicVideoModel: ['music_video_plans.check_model'],
 	switchMusicVideoModel: ['music_video_plans.switch_model'],
@@ -1933,6 +1934,7 @@ export const MUSIC_VIDEO_MODELS = [
 	],
 	['Seedance 2.5', 'seedance-2-5', 'Cinematic and moving videos with the newest Seedance.'],
 	['MAGI-2', 'magi-2', 'Story, mood and places videos in Full HD, for less.'],
+	['Muse Video 2', 'muse-video-2', 'Lifelike singing and performance videos.'],
 ].map(([name, value, description]) => ({ name, value, description }));
 export const MUSIC_VIDEO_QUALITIES = [
 	['480p', '480p', 'Drafts and small screens; the lowest price'],
@@ -2890,6 +2892,13 @@ export const OPERATIONS = [
 		description:
 			'A delivered music video as its editor opens it: its cuts, takes, look and release card, and what making the next version costs',
 		action: 'Get a music video edit',
+	},
+	{
+		name: 'Merge Music Videos',
+		value: 'mergeMusicVideos',
+		description:
+			'Two or more delivered music videos of one song, made apart, joined as one project to edit (free): its Project ID goes in Get Music Video Edit, Edit Music Video and Make Edited',
+		action: 'Merge music videos',
 	},
 	{
 		name: 'Edit Music Video',
@@ -3959,6 +3968,7 @@ export const RESOURCES: { name: string; value: string; operations: string[] }[] 
 			'reviseMusicVideoShot',
 			'getMusicVideoEdit',
 			'editMusicVideo',
+			'mergeMusicVideos',
 		],
 	},
 	{ name: 'Referral', value: 'referral', operations: ['getReferrals', 'claimReferralCode'] },
@@ -5888,6 +5898,17 @@ const flatFields: INodeProperties[] = [
 		},
 	},
 	{
+		displayName: 'Music Video IDs',
+		name: 'mergeVideoIds',
+		type: 'string',
+		default: '',
+		required: true,
+		placeholder: 'video ID, video ID',
+		description:
+			'The delivered music videos of one song to merge, comma-separated (2–8): placed by where each starts in the song',
+		displayOptions: { show: { operation: ['mergeMusicVideos'] } },
+	},
+	{
 		displayName: 'Clip IDs',
 		name: 'clipIds',
 		type: 'string',
@@ -7787,6 +7808,10 @@ export class Kinetune implements INodeType {
 					result = await api.call(this, 'GET', '/api/v1/videos/' + id('videoId', i) + '/revisions');
 				else if (operation === 'getMusicVideoEdit')
 					result = await api.call(this, 'GET', '/api/v1/videos/' + id('videoId', i) + '/edit');
+				else if (operation === 'mergeMusicVideos')
+					result = await api.call(this, 'POST', '/api/v1/music-video-merges', {
+						video_ids: commaList(fieldValue(this, 'mergeVideoIds', i)),
+					});
 				else if (operation === 'editMusicVideo') {
 					const at = String(fieldValue(this, 'musicEditAt', i, '')).trim(),
 						given = jsonObject(this, 'musicEdit', i, 'Edit', 'cuts, look, trim, card and fade');

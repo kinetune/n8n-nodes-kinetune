@@ -357,6 +357,14 @@ MIT
 
 ## Changelog
 
+### 8.3.0
+
+- **Merge Music Videos**: two or more delivered music videos of one song, made apart, join as one project. Its Project ID goes in Get Music Video Edit, Edit Music Video and Make Edited, like a video's: one new music video, edited again like any other.
+
+### 8.2.0
+
+- **Muse Video 2** joins the music video models (`muse-video-2`, Meta's model, 720p, cut shots only). It lip-syncs to your song, which it keeps as its soundtrack. Like every model, it can be ordered once Get Options lists it for you.
+
 ### 8.1.0
 
 - **Link Artist** takes **Rename Artist to Profile Name** (under Additional Fields): when the catalog profile has another name, the artist is renamed to that exact name and connected in one step. Off, a different name is refused as before. Turn it on only once the user agreed to the rename.
