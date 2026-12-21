@@ -24,6 +24,8 @@
 Every operation of the [Kinetune](https://kinetune.com/?utm_source=github&utm_medium=readme&utm_campaign=n8n) app is here, and the node works as a tool for n8n's AI Agent too. Paid operations take the exact credits from a quote first, so a workflow never spends more than you saw.
 
 > [!TIP]
+> **New in 8.4.0:** **Extend: Video ID** makes the next or previous part of a delivered music video, in the same look with the same people.
+>
 > **New in 8.1.0:** **Link Artist** takes **Rename Artist to Profile Name**: a profile under another name is connected and the artist takes its exact name.
 >
 > **8.0.0:** a shorter form. Each operation shows what it needs; everything optional is under **Additional Fields**. Nodes already in your workflows keep their form and work as before.
@@ -356,6 +358,10 @@ A **Motion Video** is a music video made with code: worlds, light, camera and ty
 MIT
 
 ## Changelog
+
+### 8.4.0
+
+- **Extend: Video ID** and **Extend: Side** on Quote and Create Music Video, Write Music Video Storyboard and Write Music Video Ideas: the next or previous part of a delivered music video, its look, people, model and format kept. Join the parts with **Merge Music Videos**.
 
 ### 8.3.0
 

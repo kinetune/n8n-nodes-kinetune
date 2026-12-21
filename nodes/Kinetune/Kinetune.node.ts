@@ -581,6 +581,15 @@ function musicVideoBrief(ctx: IExecuteFunctions, index: number) {
 		...(String(fieldValue(ctx, 'musicScenes', index, 'invent')) === 'stock'
 			? { scenes: { mode: 'stock' } }
 			: {}),
+		// The next or previous part of a delivered music video.
+		...(text('musicExtendsId')
+			? {
+					extends: {
+						video_id: text('musicExtendsId'),
+						side: String(fieldValue(ctx, 'musicExtendsSide', index, 'after')),
+					},
+				}
+			: {}),
 		// How the shots meet: cuts (the API's default, not sent) or continuous takes.
 		...(String(fieldValue(ctx, 'musicTakes', index, 'cuts')) === 'continuous'
 			? { takes: 'continuous' }
@@ -1988,11 +1997,6 @@ export const MUSIC_VIDEO_CATEGORIES = [
 	],
 	['Fashion Editorial', 'fashion', 'Poses, fabric and light, cut like a fashion film'],
 	[
-		'One Take',
-		'oner',
-		'One unbroken take with the artist from start to end, held still or travelling',
-	],
-	[
 		'Story With a Cast',
 		'cast-story',
 		"Other people live the song's story; the artist doesn't appear (only models that make it: Get Options)",
@@ -2010,6 +2014,12 @@ export const MUSIC_VIDEO_CATEGORIES = [
 	['Dance', 'dance', 'Choreography with dancers (only models that make it)'],
 	['Band', 'band', 'The whole band performs together (only models that make it)'],
 	['Action', 'action', 'A chase toward one goal, cut fast to the song (only models that make it)'],
+	// Kept for saved workflows: the API makes it as Performance in one continuous take, until 2027-06-16.
+	[
+		'One Take (Deprecated)',
+		'oner',
+		'Deprecated: choose Performance (or any kind) with continuous takes. Made as a Performance in one continuous take; stops working on 2027-06-16.',
+	],
 ].map(([name, value, description]) => ({ name, value, description }));
 export const MUSIC_VIDEO_STYLES = [
 	['Natural', 'natural', 'True-to-life color and light'],
@@ -2448,6 +2458,26 @@ const musicBriefFields: INodeProperties[] = [
 		default: 1,
 		description: 'Which of those ideas (ideas[].index)',
 		displayOptions: { hide: { musicIdeasId: [''] } },
+	},
+	{
+		displayName: 'Extend: Video ID',
+		name: 'musicExtendsId',
+		type: 'string',
+		default: '',
+		description:
+			'Optional: make the next or previous part of this delivered music video of the song. Its model, format, kind, style, people and quality are kept, whatever is set here; a section must touch it (Whole Song: the song on that side).',
+	},
+	{
+		displayName: 'Extend: Side',
+		name: 'musicExtendsSide',
+		type: 'options',
+		default: 'after',
+		description: 'Which part of the song to make',
+		options: [
+			{ name: 'After', value: 'after', description: 'The part that follows the video' },
+			{ name: 'Before', value: 'before', description: 'The part that comes ahead of the video' },
+		],
+		displayOptions: { hide: { musicExtendsId: [''] } },
 	},
 ];
 const musicVideoFields: INodeProperties[] = [
