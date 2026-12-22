@@ -7,7 +7,7 @@ import type {
 } from 'n8n-workflow';
 
 /** Kept to the package version (a test checks it). */
-export const USER_AGENT = 'n8n-nodes-kinetune/8.4.0';
+export const USER_AGENT = 'n8n-nodes-kinetune/8.5.1';
 
 export class KinetuneApi implements ICredentialType {
 	name = 'kinetuneApi';

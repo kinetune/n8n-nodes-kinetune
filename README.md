@@ -24,6 +24,8 @@
 Every operation of the [Kinetune](https://kinetune.com/?utm_source=github&utm_medium=readme&utm_campaign=n8n) app is here, and the node works as a tool for n8n's AI Agent too. Paid operations take the exact credits from a quote first, so a workflow never spends more than you saw.
 
 > [!TIP]
+> **New in 8.5.0:** a music video built on an idea keeps the model, kind, format and the rest that idea was written for; only what you change replaces them.
+>
 > **New in 8.4.0:** **Extend: Video ID** makes the next or previous part of a delivered music video, in the same look with the same people.
 >
 > **New in 8.1.0:** **Link Artist** takes **Rename Artist to Profile Name**: a profile under another name is connected and the artist takes its exact name.
@@ -149,7 +151,7 @@ Artist and song fields are searchable pickers: **From List** searches as you typ
 - **Analysis:** get the analysis, analyze again. **Transcribe Song Again** with **It Has Vocals** listens to a song the analysis heard as instrumental for its words.
 - **Lyrics:** set or remove the song's lyrics (text, or an SRT, WebVTT or LRC file's contents: videos spell every word your way, timed from the audio).
 - **Song creation:** write lyrics from an idea (in the artist's world, sized for the model), price a new song, make 1 to 4 takes with Mureka, Lyria, Eleven Music or MiniMax (from your lyrics, the written ones or an instrumental, in a new voice or the artist's own), get a creation and its takes, list them, and keep or clear the Create a song draft.
-- **Artist Voice:** get, set (15 to 30 seconds of the voice, with the singer's consent) or delete it.
+- **Artist Voice:** get, set (15 to 30 seconds of the voice, with the singer's consent: a new recording of them reading the phrase Get gives, its words checked before anything is charged) or delete it.
 - **Song import:** bring in released songs from the catalog by id (Kinetune fetches the audio and uses each release's cover), follow each import, or give the audio for one it couldn't fetch.
 
 </details>
@@ -358,6 +360,15 @@ A **Motion Video** is a music video made with code: worlds, light, camera and ty
 MIT
 
 ## Changelog
+
+### 8.5.1
+
+- **Phrase Recording URL** on Set Up Artist Voice says what Kinetune now checks: a new recording of the singer reading the phrase Get Artist Voice gives. The phrase is new for each setup, and its words are checked before anything is charged. Workflows that sent a recording of the old fixed phrase need a new one.
+
+### 8.5.0
+
+- **Idea: Ideas ID** on a storyboard, casting, quote or video: the model, category and format left at their defaults are the idea's own, no longer One Take, Performance and 9:16.
+- **Format** on Write Motion Video Score, Write Motion Video Storyboard and Draw Motion Video: the format the video will be made in, so its pictures are drawn in that shape.
 
 ### 8.4.0
 

@@ -705,7 +705,7 @@ function musicVideoRequest(ctx: IExecuteFunctions, index: number) {
 			: planId
 				? { plan_id: planId, ...(test ? { test: true } : {}) }
 				: {
-						...musicVideoBrief(ctx, index),
+						...newBrief(ctx, index),
 						...(() => {
 							const casting = String(fieldValue(ctx, 'musicCastingId', index, '') || '').trim();
 							return casting ? { casting_id: casting } : {};
@@ -842,6 +842,18 @@ function motionIdeasRequest(ctx: IExecuteFunctions, index: number) {
 		...(wait ? {} : { wait: false }),
 	};
 }
+// What is sent of a brief built on an idea or a plan: the fields left at their defaults aren't, so only those set here replace its own.
+const changed = (brief: Record<string, unknown>) =>
+	Object.fromEntries(Object.entries(brief).filter(([key, value]) => BRIEF_DEFAULTS[key] !== value));
+const newBrief = (ctx: IExecuteFunctions, index: number) => {
+	const brief: Record<string, unknown> = musicVideoBrief(ctx, index);
+	return brief.idea ? changed(brief) : brief;
+};
+// The format a motion video's pictures are drawn in, when it isn't its plan's.
+const drawnIn = (ctx: IExecuteFunctions, index: number) => {
+	const aspect = String(fieldValue(ctx, 'motionDrawFormat', index, '') || '');
+	return aspect ? { aspect_ratio: aspect } : {};
+};
 // A plan for the brief, or a rewrite of an earlier plan of the song with a note (Revise).
 function musicVideoPlanRequest(ctx: IExecuteFunctions, index: number) {
 	const revise = fieldValue(ctx, 'musicRevise', index, {}) as { planId?: string; note?: string };
@@ -852,12 +864,7 @@ function musicVideoPlanRequest(ctx: IExecuteFunctions, index: number) {
 			itemIndex: index,
 		});
 	// A rewrite keeps the plan's brief: the fields left at their defaults aren't sent, so only those set here replace the plan's.
-	const brief: Record<string, unknown> = musicVideoBrief(ctx, index);
-	const sent = planId
-		? Object.fromEntries(
-				Object.entries(brief).filter(([key, value]) => BRIEF_DEFAULTS[key] !== value),
-			)
-		: brief;
+	const sent = planId ? changed(musicVideoBrief(ctx, index)) : newBrief(ctx, index);
 	// Off: answers at once with the shot list being written (Get Music Video Plan Being Written reads it until it is ready).
 	const wait = fieldValue(ctx, 'musicWait', index, true) !== false;
 	return {
@@ -2448,7 +2455,7 @@ const musicBriefFields: INodeProperties[] = [
 		default: '',
 		placeholder: 'mvideas_…',
 		description:
-			"Optional: build it on one of the song's music video ideas (List Music Video Ideas: ideas_id). Empty: the director's own idea.",
+			"Optional: build it on one of the song's music video ideas (List Music Video Ideas: ideas_id). It keeps the model, kind, format and the rest it was written for; only what you change here replaces them. Empty: the director's own idea.",
 	},
 	{
 		displayName: 'Idea: Number',
@@ -4601,6 +4608,18 @@ const flatFields: INodeProperties[] = [
 		description:
 			'Optional: write the whole storyboard again with this change, in your words, on a new draft (use its ID)',
 		displayOptions: { show: { operation: ['writeMotionVideoBoard'] } },
+	},
+	{
+		displayName: 'Format',
+		name: 'motionDrawFormat',
+		type: 'options',
+		options: [{ name: "The Plan's", value: '' }, ...MOTION_FORMATS],
+		default: '',
+		description:
+			"The format the video will be made in, when it isn't the one its ideas were written with: its pictures are drawn in that shape",
+		displayOptions: {
+			show: { operation: ['writeMotionVideoScore', 'writeMotionVideoBoard', 'drawMotionVideo'] },
+		},
 	},
 	{
 		displayName: 'Credits',
@@ -7326,7 +7345,8 @@ const flatFields: INodeProperties[] = [
 		type: 'string',
 		default: '',
 		placeholder: 'https://…',
-		description: 'The singer saying the phrase Get Artist Voice gives',
+		description:
+			'A new recording of the singer reading the phrase Get Artist Voice gives now: it changes for each setup, and its words are checked before anything is charged',
 		displayOptions: { show: { operation: ['setArtistVoice'], voiceAiMade: [false] } },
 	},
 	// Cover art Kinetune makes: price, make, follow, redraw; then use or delete the song's covers.
@@ -7707,6 +7727,7 @@ export class Kinetune implements INodeType {
 						{
 							idea: Number(fieldValue(this, 'motionIdea', i, 1)),
 							credits: Number(fieldValue(this, 'motionScoreCredits', i, 0)),
+							...drawnIn(this, i),
 							...(fieldValue(this, 'motionWait', i, true) === false ? { wait: false } : {}),
 						},
 					);
@@ -7733,6 +7754,7 @@ export class Kinetune implements INodeType {
 						{
 							idea: Number(fieldValue(this, 'motionIdea', i, 1)),
 							credits: Number(fieldValue(this, 'motionBoardCredits', i, 0)),
+							...drawnIn(this, i),
 							...(note ? { note } : {}),
 							...(fieldValue(this, 'motionWait', i, true) === false ? { wait: false } : {}),
 						},
@@ -7781,6 +7803,7 @@ export class Kinetune implements INodeType {
 						`/api/v1/motion-video-plans/${id('motionPlanId', i)}/draw`,
 						{
 							credits: Number(fieldValue(this, 'motionDrawCredits', i, 0)),
+							...drawnIn(this, i),
 							...(fieldValue(this, 'motionWait', i, true) === false ? { wait: false } : {}),
 						},
 					);
@@ -9235,7 +9258,7 @@ export class Kinetune implements INodeType {
 				} else if (operation === 'castMusicVideo')
 					result = await api.call(this, 'POST', '/api/v1/music-video-castings', {
 						song_id: locatorValue(this, 'songId', i),
-						...musicVideoBrief(this, i),
+						...newBrief(this, i),
 					});
 				else if (operation === 'getCasting')
 					result = await api.call(
