@@ -30,6 +30,8 @@ const REQUIRED_IN_3: Record<string, true | string[]> = {
 	artistImageSource: true,
 	coverSource: true,
 	coverCount: true,
+	referenceSource: true,
+	referenceRights: true,
 	songModel: true,
 	songLyricsSource: true,
 	songLyrics: true,

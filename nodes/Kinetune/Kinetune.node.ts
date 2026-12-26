@@ -13,6 +13,13 @@ import type {
 import { NodeApiError, NodeConnectionTypes, NodeOperationError } from 'n8n-workflow';
 import { additionalOf, fieldValue, versionedFields } from './additionalFields';
 import { pageChanges } from './artistPage';
+import {
+	REFERENCE_BRIEF_FIELDS,
+	REFERENCE_FIELDS,
+	referenceBrief,
+	referenceCheckQuery,
+	referenceStudyRequest,
+} from './videoReference';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- API JSON is open-ended
 type Json = Record<string, any>;
@@ -613,6 +620,8 @@ function musicVideoBrief(ctx: IExecuteFunctions, index: number) {
 		...(String(fieldValue(ctx, 'musicCastMode', index, '') || '') === 'exact'
 			? { cast_mode: 'exact' }
 			: {}),
+		// The studied video it follows, and fast cuts on the beat.
+		...referenceBrief((name, fallback) => fieldValue(ctx, name, index, fallback)),
 		// One of the song's ideas (Write Music Video Ideas) the director builds it on.
 		...(() => {
 			const ideas = String(fieldValue(ctx, 'musicIdeasId', index, '') || '').trim();
@@ -1064,6 +1073,11 @@ export const OPERATION_IDS: Record<string, string[]> = {
 	getMotionVideoPreview: ['motion_video_plans.preview'],
 	get: ['videos.get'],
 	listVideos: ['videos.list'],
+	checkReferenceVideo: ['music_video_references.check'],
+	studyReferenceVideo: ['music_video_references.create'],
+	getReferenceVideo: ['music_video_references.get'],
+	listReferenceVideos: ['music_video_references.list'],
+	deleteReferenceVideo: ['music_video_references.delete'],
 	listMusicVideoIdeas: ['music_video_ideas.list'],
 	writeMusicVideoIdeas: ['music_video_ideas.create'],
 	getMusicVideoIdeas: ['music_video_ideas.get'],
@@ -2459,6 +2473,7 @@ const musicBriefFields: INodeProperties[] = [
 			},
 		],
 	},
+	...REFERENCE_BRIEF_FIELDS,
 	{
 		displayName: 'Idea: Ideas ID',
 		name: 'musicIdeasId',
@@ -2825,6 +2840,39 @@ export const OPERATIONS = [
 		action: 'Write a music video storyboard',
 	},
 	{ name: 'Get Music Video Plan', value: 'getMusicVideoPlan', action: 'Get a music video plan' },
+	{
+		name: 'Check Reference Video',
+		value: 'checkReferenceVideo',
+		description:
+			'Whether a YouTube video, or your own video file, can be studied, and the exact credits',
+		action: 'Check a reference video',
+	},
+	{
+		name: 'Study Reference Video',
+		value: 'studyReferenceVideo',
+		description:
+			'Studies a music video, to make one like it with your artist and your song (spends credits); then set it as Reference: Video ID',
+		action: 'Study a reference video',
+	},
+	{
+		name: 'Get Reference Video',
+		value: 'getReferenceVideo',
+		description: 'A video this workspace studied, or is studying',
+		action: 'Get a reference video',
+	},
+	{
+		name: 'Delete Reference Video Study',
+		value: 'deleteReferenceVideo',
+		description:
+			'Deletes the study of your own video file, with the stills kept of it; storyboards already written from it stay',
+		action: 'Delete a reference video study',
+	},
+	{
+		name: 'List Reference Videos',
+		value: 'listReferenceVideos',
+		description: 'The videos this workspace studied, ready to use again on any song',
+		action: 'List reference videos',
+	},
 	{
 		name: 'List Music Video Ideas',
 		value: 'listMusicVideoIdeas',
@@ -4014,6 +4062,11 @@ export const RESOURCES: { name: string; value: string; operations: string[] }[] 
 		name: 'Music Video Storyboard',
 		value: 'shotList',
 		operations: [
+			'checkReferenceVideo',
+			'studyReferenceVideo',
+			'getReferenceVideo',
+			'deleteReferenceVideo',
+			'listReferenceVideos',
 			'listMusicVideoIdeas',
 			'writeMusicVideoIdeas',
 			'getMusicVideoIdeas',
@@ -4163,6 +4216,7 @@ const flatFields: INodeProperties[] = [
 	...musicBriefFields
 		.filter((f) => f.name === 'musicIdeasId' || f.name === 'musicIdeaIndex')
 		.map(shownWith({ operation: ['planMusicVideo', 'priceCasting', 'castMusicVideo'] })),
+	...REFERENCE_FIELDS,
 	{
 		displayName: 'Ideas',
 		name: 'musicIdeasCount',
@@ -7609,6 +7663,34 @@ export class Kinetune implements INodeType {
 						'/api/v1/music-video-plans',
 						musicVideoPlanRequest(this, i),
 					);
+				else if (operation === 'checkReferenceVideo')
+					result = await api.call(
+						this,
+						'GET',
+						'/api/v1/music-video-references/check' +
+							referenceCheckQuery((name, fallback) => fieldValue(this, name, i, fallback)),
+					);
+				else if (operation === 'studyReferenceVideo')
+					result = await api.call(
+						this,
+						'POST',
+						'/api/v1/music-video-references',
+						referenceStudyRequest((name, fallback) => fieldValue(this, name, i, fallback)),
+					);
+				else if (operation === 'getReferenceVideo')
+					result = await api.call(
+						this,
+						'GET',
+						'/api/v1/music-video-references/' + id('referenceId', i),
+					);
+				else if (operation === 'deleteReferenceVideo')
+					result = await api.call(
+						this,
+						'DELETE',
+						'/api/v1/music-video-references/' + id('referenceId', i),
+					);
+				else if (operation === 'listReferenceVideos')
+					result = await api.call(this, 'GET', '/api/v1/music-video-references');
 				else if (operation === 'listMusicVideoIdeas')
 					result = await api.call(
 						this,

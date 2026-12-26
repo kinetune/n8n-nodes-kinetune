@@ -24,6 +24,8 @@
 Every operation of the [Kinetune](https://kinetune.com/?utm_source=github&utm_medium=readme&utm_campaign=n8n) app is here, and the node works as a tool for n8n's AI Agent too. Paid operations take the exact credits from a quote first, so a workflow never spends more than you saw.
 
 > [!TIP]
+> **New in 9.1.0:** make a music video like one you love: **Study Reference Video** takes a YouTube link or your own file, then **Reference: Video ID** makes one that resembles it, with your artist and your song. **Fast Cuts on the Beat** swaps places on the song's beat.
+>
 > **9.0.0:** **Cancel Video** is gone: once ordered, a video is made to its end. One that can't be made fails by itself and gives its credits back.
 >
 > Every step that asks the AI now has its price: **Cast Music Video**, **Start Character**, **Rewrite Song Brief** and **Revise Music Video Shot** take **Credits**. Left at 0, the step stops and says the price. **Price Casting** is new.
@@ -365,6 +367,12 @@ A **Motion Video** is a music video made with code: worlds, light, camera and ty
 MIT
 
 ## Changelog
+
+### 9.1.0
+
+- **Check Reference Video**, **Study Reference Video**, **Get Reference Video**, **List Reference Videos** and **Delete Reference Video Study**: the director studies a music video, from a YouTube link or your own file. Paid once per video, then used on any song.
+- **Reference: Video ID**, **Reference: Keep**, **Reference: How Close** and **Reference: Pace** on ideas, storyboard, casting, quote and video: yours resembles it, with your artist, your song and your story.
+- **Fast Cuts on the Beat** on the same operations: one move filmed in several places and swapped on the song's beat. The quote counts the extra footage.
 
 ### 9.0.0
 
