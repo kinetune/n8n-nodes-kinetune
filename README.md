@@ -24,6 +24,10 @@
 Every operation of the [Kinetune](https://kinetune.com/?utm_source=github&utm_medium=readme&utm_campaign=n8n) app is here, and the node works as a tool for n8n's AI Agent too. Paid operations take the exact credits from a quote first, so a workflow never spends more than you saw.
 
 > [!TIP]
+> **9.0.0:** **Cancel Video** is gone: once ordered, a video is made to its end. One that can't be made fails by itself and gives its credits back.
+>
+> Every step that asks the AI now has its price: **Cast Music Video**, **Start Character**, **Rewrite Song Brief** and **Revise Music Video Shot** take **Credits**. Left at 0, the step stops and says the price. **Price Casting** is new.
+>
 > **New in 8.5.0:** a music video built on an idea keeps the model, kind, format and the rest that idea was written for; only what you change replaces them.
 >
 > **New in 8.4.0:** **Extend: Video ID** makes the next or previous part of a delivered music video, in the same look with the same people.
@@ -98,7 +102,7 @@ Pick a **Resource** (Account, Artist, Artist Page, Character, Clip, Clip Folder,
 | **Song import** | Import released songs, follow them, give missing audio |
 | **Covers** | Price, make, redraw, list, use, delete |
 | **Clips** | Song draft, stock search, browse, similar clips, generate, import, folders |
-| **Videos** | Plan, quote, create, get, list, cancel, retry, delete, share, remove the Kinetune mark |
+| **Videos** | Plan, quote, create, get, list, retry, delete, share, remove the Kinetune mark |
 | **Community** | Suggest, list, vote, follow ideas |
 
 Artist and song fields are searchable pickers: **From List** searches as you type and loads more as you scroll (songs show as "Title — Artist", and the song for a quote or video lists only analyzed songs), **By ID** takes an id or an expression.
@@ -122,7 +126,7 @@ Artist and song fields are searchable pickers: **From List** searches as you typ
 
 - **Artists:** list (search by name, limit and offset), create, get, rename, archive.
 - **Artist image:** set or remove it (their picture on the artist page and in lists, uploaded from a binary property or a link, with an optional square crop).
-- **Characters:** list, start from photos or a finished sheet, draw, keep, discard.
+- **Characters:** list, start from photos or a finished sheet (reading them costs Get Options `credits.character_read`), draw, keep, discard.
 - **Face checks:** get, start, withdraw, for a model. Some models show a real person only once they proved, live on camera, that the face is theirs; one check covers every model that shares it.
 - The artist photo operations and Set Artist Picture were removed in 2.0.0: every video keeps the artist from their character.
 
@@ -192,7 +196,7 @@ Artist and song fields are searchable pickers: **From List** searches as you typ
 <br>
 
 - **Music video plans:** plan a music video and get a plan, with the places, outfits and props its shots are made from drawn and checked (every model makes each shot from them; no opening frames are drawn any more). **List Opening Frames (Deprecated)** lists frames drawn earlier, which no model is sent, until 2027-06-04.
-- **Videos:** quote, create, get, list (by song, artist, type or a search over song, artist and music video concept; a page at a time: pass the result's `next_cursor` as **Cursor** for the next page, `counts` says how many match), cancel, retry, delete (lyric videos, Canvases and music videos).
+- **Videos:** quote, create, get, list (by song, artist, type or a search over song, artist and music video concept; a page at a time: pass the result's `next_cursor` as **Cursor** for the next page, `counts` says how many match), retry, delete (lyric videos, Canvases and music videos).
 - **Free plan mark:** a Free plan video carries a small Kinetune mark (`marked` on the video and each of its `outputs`). With a plan, **Remove Kinetune Mark** makes it again without the mark, free, once per video (`can_unmark` says when; `unmarking` while it's made).
 - **Sharing:** make a delivered video public in the Community (a music video's concept reusable by anyone; tick **I Have the Right to Show the People in It Publicly** for a music video and **Kinetune May Post It on Its Socials** only when the person said so) or private again.
 - **Waiting:** while a video waits, get and list return `queue`: why (`plan_limit`, with its place in line, or `render_capacity`, with about how long; `generator_capacity` for a music video waiting for a free generator).
@@ -301,6 +305,7 @@ The price follows the length, and it takes about 5 minutes per minute of song. A
 - **Describe Kit Piece** draws an outfit, place or prop from its **Name** and **What It Looks Like**, no image needed (a place empty, an outfit laid out with nobody wearing it, a prop alone): leave **Draw Them** off for the price, then turn it on with the **Credits** shown. It comes back `pending` in that artist's kit, kept or left out the same way.
 - **List Storyboard Pictures** shows every picture its shots are made from that is drawn (its places and their angles, the outfits drawn on its people, the props the director designed), each by key (`place:3`, `outfit:1`, `outfit:world`, `person:1`, `prop:2`) with its price and its picture once drawn.
 - Writing the storyboard draws them all (up to its price's pieces). **Draw Storyboard Pictures** draws one that failed, or one again (**Draw Again**): leave **Draw Them** off for the price, then turn it on with the **Credits** shown. Any still undrawn is drawn with the video, in its quote. Every drawn picture also waits in the artist's kit, `pending`, until **Change Kit Piece** with **Keep (A Pending Piece)** keeps it or **Delete Kit Piece** leaves it out.
+- **Change Storyboard Shots** changes only the shots you name before filming, each from its own note, at the price **Price Storyboard Shots** gives; every other shot stays as it was.
 - **Leave Out a Set Angle** writes the next version without one angle.
 
 </details>
@@ -312,8 +317,8 @@ The price follows the length, and it takes about 5 minutes per minute of song. A
 
 While `revisable_until` (Get Video) is ahead:
 
-- **Price Music Video Revision** says what revising each shot costs (`shots[].credits`, the setup paid once as `base_credits`).
-- **Revise Music Video Shot** has the director rewrite a shot from its **Note**, free; add **More Shots**, each with its own note, to change several in one revision (up to 12).
+- **Price Music Video Revision** says what revising each shot costs (`rewrite_credits` for the director, `shots[].credits` to film it, the setup paid once as `base_credits`).
+- **Revise Music Video Shot** has the director rewrite a shot from its **Note**, for the `rewrite_credits` of the price above in **Credits** (each shot); add **More Shots**, each with its own note, to change several in one revision (up to 12).
 - Quote and create its plan id with the video's quality: only the shots made again are charged, and the revision is a new video.
 - **Get Music Video Edit** and **Edit Music Video** (while `editable_until` is ahead, free) change everything but the filming: which take each cut plays, a cover over any cut (with a picture nobody sings in), a part taken out of a shot nobody sings in (`plays`: the rest slows down to fill its time, at most by 30%), framing, filters, effects, transitions, the length and the release card. Change `edit` and give it back whole, then quote and create with **Make Edited: Video ID**: a new version, the first one of a video free.
 - A delivered music video's `shots[].frame_url` is a picture of each shot as it came out, and `music_video.review` is the director's notes: each shot that needs a fix or could be better, with `finding`, `at_seconds` and a ready revision `note` to pass to **Revise Music Video Shot** (an empty list: every shot passed).
@@ -360,6 +365,14 @@ A **Motion Video** is a music video made with code: worlds, light, camera and ty
 MIT
 
 ## Changelog
+
+### 9.0.0
+
+- **Cancel Video** is removed: once ordered, a video is made to its end. A workflow that still has it stops with that message; delete the step. A video that can't be made, or takes too long, fails by itself and gives its credits back. Every other operation works as before, in every node version.
+- **Cast Music Video**, **Start Character**, **Rewrite Song Brief** and **Revise Music Video Shot** cost credits and take **Credits**, the price you agreed to: left at 0, the step stops and says the price. Read it first with **Price Casting** (new), Get Options (`credits.character_read`), Get Song (`brief.rewrite_credits`) or Price Music Video Revision (`rewrite_credits`).
+- **Start Character** needs a plan in every mode.
+- A plan takes a number of new songs a month (Get Account: `limits.songs`).
+- **Change Storyboard Shots**: before a music video is filmed, change only the shots you name, each from its own note. Set **Credits** to the price **Price Storyboard Shots** gives for them; it is charged once the new version is saved, nothing when a note is refused or it fails. It gives the storyboard's next version, with every other shot, place, outfit and picture exactly as it was; `changed` says what each shot was before.
 
 ### 8.5.1
 

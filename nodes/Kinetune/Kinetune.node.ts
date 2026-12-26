@@ -18,6 +18,9 @@ import { pageChanges } from './artistPage';
 type Json = Record<string, any>;
 type Context = IExecuteFunctions | ILoadOptionsFunctions;
 
+const CANCEL_GONE =
+	'Cancel Video is gone: once ordered, a video is made to its end. If it can’t be made, its credits come back by themselves. Delete this step.';
+
 async function baseUrl(ctx: Context) {
 	const credentials = await ctx.getCredentials('kinetuneApi');
 	return String(credentials.baseUrl || '').replace(/\/$/, '');
@@ -1006,7 +1009,12 @@ function generationRequest(ctx: IExecuteFunctions, index: number) {
 }
 
 // One shot and its note, as before; with More Shots, every shot with its own note in one revision (shots).
-function revisionRequest(ctx: IExecuteFunctions, index: number) {
+/** The price agreed to, as a paid step takes it: nothing sent, the API stops and answers the price. */
+const agreed = (ctx: IExecuteFunctions, index: number) => {
+	const credits = Number(fieldValue(ctx, 'agreedCredits', index, 0));
+	return credits > 0 ? { credits } : {};
+};
+function revisionRequest(ctx: IExecuteFunctions, index: number, list = false) {
 	const first = {
 		shot: Number(fieldValue(ctx, 'revisedShot', index, 1)),
 		note: String(fieldValue(ctx, 'revisionNote', index, '')).trim(),
@@ -1018,7 +1026,8 @@ function revisionRequest(ctx: IExecuteFunctions, index: number) {
 			}
 		).shot ?? []
 	).map((s) => ({ shot: Number(s.shot), note: String(s.note ?? '').trim() }));
-	if (!more.length) return first;
+	// A storyboard's change always sends a list; a delivered video's revision, one shot alone or a list.
+	if (!more.length && !list) return first;
 	const shots = [first, ...more];
 	const fail = (message: string) => {
 		throw new NodeOperationError(ctx.getNode(), message, { itemIndex: index });
@@ -1060,6 +1069,8 @@ export const OPERATION_IDS: Record<string, string[]> = {
 	getMusicVideoIdeas: ['music_video_ideas.get'],
 	deleteMusicVideoIdea: ['music_video_ideas.delete'],
 	planMusicVideo: ['music_video_plans.create'],
+	changeMusicVideoPlanShots: ['music_video_plans.change_shots'],
+	priceMusicVideoPlanShots: ['music_video_plans.change_shots_price'],
 	getMusicVideoPlan: ['music_video_plans.get'],
 	getMusicVideoPlanWrite: ['music_video_plans.write'],
 	listMusicVideoFrames: ['music_video_plans.frames'],
@@ -1083,7 +1094,6 @@ export const OPERATION_IDS: Record<string, string[]> = {
 	deleteMusicVideoVersion: ['music_video_plans.delete_version'],
 	drawMusicVideoPictures: ['music_video_plans.draw_pictures'],
 	dropMusicVideoAngle: ['music_video_plans.drop_angle'],
-	cancel: ['videos.cancel'],
 	retry: ['videos.retry'],
 	unmark: ['videos.unmark'],
 	deleteVideo: ['videos.delete'],
@@ -1207,6 +1217,7 @@ export const OPERATION_IDS: Record<string, string[]> = {
 	deleteKitPiece: ['kit.delete'],
 	drawPlaceAngles: ['kit.angles'],
 	describeKitPiece: ['kit.describe'],
+	priceCasting: ['music_video_castings.quote'],
 	castMusicVideo: ['music_video_castings.create'],
 	getCasting: ['music_video_castings.get'],
 	drawCast: ['music_video_castings.draw'],
@@ -1950,7 +1961,7 @@ export const MUSIC_VIDEO_MODELS = [
 	],
 	['Seedance 2.5', 'seedance-2-5', 'Cinematic and moving videos with the newest Seedance.'],
 	['MAGI-2', 'magi-2', 'Story, mood and places videos in Full HD, for less.'],
-	['Muse Video 2', 'muse-video-2', 'Lifelike singing and performance videos.'],
+	['Muse Video 2', 'muse-video-2', 'Lifelike singing, dance and performance videos.'],
 ].map(([name, value, description]) => ({ name, value, description }));
 export const MUSIC_VIDEO_QUALITIES = [
 	['480p', '480p', 'Drafts and small screens; the lowest price'],
@@ -2913,7 +2924,7 @@ export const OPERATIONS = [
 		name: 'Revise Music Video Shot',
 		value: 'reviseMusicVideoShot',
 		description:
-			"The director rewrites one shot of a delivered music video from a note, or several (More Shots), free: quote and create its Plan ID (with the video's quality) and only the shots made again are charged; the revision is a new video",
+			"The director rewrites one shot of a delivered music video from a note, or several (More Shots), for the credits Price Music Video Revision gives (rewrite_credits each): quote and create its Plan ID (with the video's quality) and only the shots made again are charged then; the revision is a new video",
 		action: 'Revise a music video shot',
 	},
 	{
@@ -2943,6 +2954,20 @@ export const OPERATIONS = [
 		description:
 			'A delivered music video edited by hand (edit, as Get Music Video Edit gives it), free: quote and create it with Make Edited to get the new version',
 		action: 'Edit a music video',
+	},
+	{
+		name: 'Price Storyboard Shots',
+		value: 'priceMusicVideoPlanShots',
+		description:
+			'What changing these shots of a storyboard costs, before anything is rewritten: send price.credits with Change Storyboard Shots',
+		action: 'Price changing some shots of a storyboard',
+	},
+	{
+		name: 'Change Storyboard Shots',
+		value: 'changeMusicVideoPlanShots',
+		description:
+			'Before filming: the director rewrites only the shots you name, each from its own note, at the price of Price Storyboard Shots. The next version of the storyboard, with every other shot, place, outfit and picture exactly as it was.',
+		action: 'Change some shots of a storyboard',
 	},
 	{
 		name: 'List Storyboard Versions',
@@ -3094,7 +3119,6 @@ export const OPERATIONS = [
 			'Newest first, a page at a time; filter by song, artist, type or a search. Pass next_cursor as Cursor for the next page. A waiting video has queue: why, and its place in line or about how long',
 		action: 'List videos',
 	},
-	{ name: 'Cancel Video', value: 'cancel', action: 'Cancel a video' },
 	{ name: 'Delete Video', value: 'deleteVideo', action: 'Delete a video' },
 	{
 		name: 'List Video Drafts',
@@ -3367,7 +3391,7 @@ export const OPERATIONS = [
 		name: 'Rewrite Song Brief',
 		value: 'rewriteSongBrief',
 		description:
-			'Drop your correction and read the song again (in the background: Get Song until brief.status is ready)',
+			'Drop your correction and read the song again, for the credits Get Song gives (brief.rewrite_credits; in the background: Get Song until brief.status is ready)',
 		action: "Rewrite a song's brief",
 	},
 	{
@@ -3773,10 +3797,17 @@ export const OPERATIONS = [
 		action: 'Draw other angles of a place',
 	},
 	{
+		name: 'Price Casting',
+		value: 'priceCasting',
+		description:
+			'What Cast Music Video costs for this brief (credits), and the casting it already has (casting_id)',
+		action: 'Price a casting',
+	},
+	{
 		name: 'Cast Music Video',
 		value: 'castMusicVideo',
 		description:
-			'Free: the director proposes who else is in it (up to 3 people, each drawn only after your yes)',
+			'The director proposes who else is in it, for the credits Price Casting gives (up to 3 people, each drawn only after your yes)',
 		action: 'Cast a music video',
 	},
 	{
@@ -3938,6 +3969,7 @@ export const RESOURCES: { name: string; value: string; operations: string[] }[] 
 			'updateKitPiece',
 			'deleteKitPiece',
 			'drawPlaceAngles',
+			'priceCasting',
 			'castMusicVideo',
 			'getCasting',
 			'drawCast',
@@ -3987,6 +4019,8 @@ export const RESOURCES: { name: string; value: string; operations: string[] }[] 
 			'getMusicVideoIdeas',
 			'deleteMusicVideoIdea',
 			'planMusicVideo',
+			'priceMusicVideoPlanShots',
+			'changeMusicVideoPlanShots',
 			'getMusicVideoPlan',
 			'getMusicVideoPlanWrite',
 			'listMusicVideoDrafts',
@@ -4064,7 +4098,6 @@ export const RESOURCES: { name: string; value: string; operations: string[] }[] 
 			'create',
 			'get',
 			'listVideos',
-			'cancel',
 			'retry',
 			'unmark',
 			'deleteVideo',
@@ -4115,15 +4148,21 @@ const flatFields: INodeProperties[] = [
 		description:
 			'An analyzed song (status ready); its artist performs the video and needs their character (Start Character)',
 		displayOptions: {
-			show: { operation: ['planMusicVideo', 'castMusicVideo', 'writeMusicVideoIdeas'] },
+			show: {
+				operation: ['planMusicVideo', 'priceCasting', 'castMusicVideo', 'writeMusicVideoIdeas'],
+			},
 		},
 	}),
 	...musicBriefFields
 		.filter((f) => f.name !== 'musicIdeasId' && f.name !== 'musicIdeaIndex')
-		.map(shownWith({ operation: ['planMusicVideo', 'castMusicVideo', 'writeMusicVideoIdeas'] })),
+		.map(
+			shownWith({
+				operation: ['planMusicVideo', 'priceCasting', 'castMusicVideo', 'writeMusicVideoIdeas'],
+			}),
+		),
 	...musicBriefFields
 		.filter((f) => f.name === 'musicIdeasId' || f.name === 'musicIdeaIndex')
-		.map(shownWith({ operation: ['planMusicVideo', 'castMusicVideo'] })),
+		.map(shownWith({ operation: ['planMusicVideo', 'priceCasting', 'castMusicVideo'] })),
 	{
 		displayName: 'Ideas',
 		name: 'musicIdeasCount',
@@ -4727,6 +4766,8 @@ const flatFields: INodeProperties[] = [
 					'dropMusicVideoAngle',
 					'listMusicVideoVersions',
 					'deleteMusicVideoVersion',
+					'changeMusicVideoPlanShots',
+					'priceMusicVideoPlanShots',
 				],
 			},
 		},
@@ -4880,7 +4921,6 @@ const flatFields: INodeProperties[] = [
 			show: {
 				operation: [
 					'get',
-					'cancel',
 					'retry',
 					'unmark',
 					'deleteVideo',
@@ -4965,14 +5005,25 @@ const flatFields: INodeProperties[] = [
 		displayOptions: { show: { operation: ['editMusicVideo'] } },
 	},
 	{
+		displayName: 'Shots',
+		name: 'pricedShots',
+		type: 'string',
+		default: '',
+		required: true,
+		placeholder: '4, 7',
+		description: 'The shots to change, by number, comma-separated (up to 12)',
+		displayOptions: { show: { operation: ['priceMusicVideoPlanShots'] } },
+	},
+	{
 		displayName: 'Shot',
 		name: 'revisedShot',
 		type: 'number',
 		default: 1,
 		typeOptions: { minValue: 1 },
 		required: true,
-		description: "The shot to change (its index in the video's shots)",
-		displayOptions: { show: { operation: ['reviseMusicVideoShot'] } },
+		description:
+			"The shot to change (its number in the storyboard; for a delivered video, its index in the video's shots)",
+		displayOptions: { show: { operation: ['reviseMusicVideoShot', 'changeMusicVideoPlanShots'] } },
 	},
 	{
 		displayName: 'Note',
@@ -4982,7 +5033,7 @@ const flatFields: INodeProperties[] = [
 		default: '',
 		required: true,
 		description: "What should change, in the artist's words",
-		displayOptions: { show: { operation: ['reviseMusicVideoShot'] } },
+		displayOptions: { show: { operation: ['reviseMusicVideoShot', 'changeMusicVideoPlanShots'] } },
 	},
 	{
 		displayName: 'More Shots',
@@ -4992,8 +5043,8 @@ const flatFields: INodeProperties[] = [
 		default: {},
 		placeholder: 'Add a shot',
 		description:
-			'Optional: more shots to change in the same revision, each with its own note (up to 12 shots in all, each once): one plan, one new version',
-		displayOptions: { show: { operation: ['reviseMusicVideoShot'] } },
+			'Optional: more shots to change at once, each with its own note (up to 12 shots in all, each once): one new version',
+		displayOptions: { show: { operation: ['reviseMusicVideoShot', 'changeMusicVideoPlanShots'] } },
 		options: [
 			{
 				name: 'shot',
@@ -5005,7 +5056,8 @@ const flatFields: INodeProperties[] = [
 						type: 'number',
 						default: 1,
 						typeOptions: { minValue: 1, numberPrecision: 0 },
-						description: "The shot to change (its index in the video's shots)",
+						description:
+							"The shot to change (its number in the storyboard; for a delivered video, its index in the video's shots)",
 					},
 					{
 						displayName: 'Note',
@@ -5379,24 +5431,24 @@ const flatFields: INodeProperties[] = [
 			{
 				name: 'Generate From Photos',
 				value: 'generate',
-				description: '1 to 6 photos of the person; the sheet is drawn for credits (needs a plan)',
+				description: '1 to 6 photos of the person, read, then drawn as a sheet for more credits',
 			},
 			{
 				name: 'Add a Finished Sheet',
 				value: 'add',
-				description: 'One sheet, kept as it is, free (works without a plan)',
+				description: 'One sheet, read and kept as it is',
 			},
 			{
 				name: 'Camera Shots',
 				value: 'camera',
 				description:
-					'The six shots of Take from camera in order (or the three head shots); cut out and laid out as a sheet, free (works without a plan)',
+					'The six shots of Take from camera in order (or the three head shots); cut out, laid out as a sheet and read',
 			},
 			{
 				name: 'Describe a Made-Up Person',
 				value: 'describe',
 				description:
-					'No photos: a made-up person of any age from a description, drawn for credits (needs a plan) and kept AI-made',
+					'No photos: a made-up person of any age from a description, read, then drawn for more credits and kept AI-made',
 			},
 		],
 		displayOptions: { show: { operation: ['startCharacter'] } },
@@ -6975,6 +7027,26 @@ const flatFields: INodeProperties[] = [
 	},
 	{
 		displayName: 'Credits',
+		name: 'agreedCredits',
+		type: 'number',
+		typeOptions: { minValue: 0, numberPrecision: 0 },
+		default: 0,
+		description:
+			'The price you agreed to. Left at 0 the step stops and says the price; another price is refused with the current one.',
+		displayOptions: {
+			show: {
+				operation: [
+					'castMusicVideo',
+					'startCharacter',
+					'rewriteSongBrief',
+					'reviseMusicVideoShot',
+					'changeMusicVideoPlanShots',
+				],
+			},
+		},
+	},
+	{
+		displayName: 'Credits',
 		name: 'transcribeCredits',
 		type: 'number',
 		default: 0,
@@ -7630,7 +7702,20 @@ export class Kinetune implements INodeType {
 								: {}),
 						},
 					);
-				} else if (operation === 'dropMusicVideoAngle')
+				} else if (operation === 'changeMusicVideoPlanShots')
+					result = await api.call(
+						this,
+						'POST',
+						`/api/v1/music-video-plans/${id('planId', i)}/shots`,
+						{ ...revisionRequest(this, i, true), ...agreed(this, i) },
+					);
+				else if (operation === 'priceMusicVideoPlanShots')
+					result = await api.call(
+						this,
+						'GET',
+						`/api/v1/music-video-plans/${id('planId', i)}/shots?shots=${commaList(this.getNodeParameter('pricedShots', i, '') as string).join(',')}`,
+					);
+				else if (operation === 'dropMusicVideoAngle')
 					result = await api.call(
 						this,
 						'DELETE',
@@ -7855,7 +7940,7 @@ export class Kinetune implements INodeType {
 						this,
 						'POST',
 						'/api/v1/videos/' + id('videoId', i) + '/revisions',
-						revisionRequest(this, i),
+						{ ...revisionRequest(this, i), ...agreed(this, i) },
 					);
 				else if (operation === 'priceMusicVideoRevision')
 					result = await api.call(this, 'GET', '/api/v1/videos/' + id('videoId', i) + '/revisions');
@@ -7899,8 +7984,10 @@ export class Kinetune implements INodeType {
 					if (q) query.set('q', q);
 					if (cursor) query.set('cursor', cursor);
 					result = await api.call(this, 'GET', '/api/v1/videos?' + query.toString());
-				} else if (operation === 'cancel')
-					result = await api.call(this, 'POST', '/api/v1/videos/' + id('videoId', i) + '/cancel');
+				}
+				// Gone in 9.0.0 (staff only): a workflow saved with it is told why, not that its operation is unknown.
+				else if (operation === 'cancel')
+					throw new NodeOperationError(this.getNode(), CANCEL_GONE, { itemIndex: i });
 				else if (operation === 'retry')
 					result = await api.call(this, 'POST', '/api/v1/videos/' + id('videoId', i) + '/retry');
 				else if (operation === 'unmark')
@@ -8546,7 +8633,10 @@ export class Kinetune implements INodeType {
 									...(language ? { language } : {}),
 									...(vocals ? { vocals: true } : {}),
 								})
-							: { ...((await api.call(this, 'GET', path)) as Json), transcribed: false };
+							: {
+									...((await api.call(this, 'GET', path + (vocals ? '?vocals=true' : ''))) as Json),
+									transcribed: false,
+								};
 				} else if (operation === 'setSongWords') {
 					const raw = fieldValue(this, 'songWords', i, '[]');
 					let words: unknown;
@@ -8618,6 +8708,7 @@ export class Kinetune implements INodeType {
 						this,
 						'POST',
 						'/api/v1/songs/' + id('analysisSongId', i) + '/brief',
+						agreed(this, i),
 					);
 				else if (operation === 'setArtistImage') {
 					const crop = fieldValue(this, 'pictureCrop', i, {}) as {
@@ -9065,6 +9156,7 @@ export class Kinetune implements INodeType {
 					result = await api.call(this, 'POST', '/api/v1/character-requests', {
 						mode: 'describe',
 						description: String(fieldValue(this, 'characterDescription', i)).trim(),
+						...agreed(this, i),
 					});
 				} else if (operation === 'startCharacter') {
 					if (!fieldValue(this, 'characterRights', i, false))
@@ -9081,6 +9173,8 @@ export class Kinetune implements INodeType {
 					const form = new FormData();
 					form.set('rights_confirmed', 'true');
 					form.set('mode', mode);
+					for (const [name, credits] of Object.entries(agreed(this, i)))
+						form.set(name, String(credits));
 					for (const property of properties) {
 						const image = items[i].binary?.[property];
 						if (!image)
@@ -9255,10 +9349,16 @@ export class Kinetune implements INodeType {
 						...(confirm ? { confirm: true } : {}),
 						...(credits > 0 ? { credits } : {}),
 					});
-				} else if (operation === 'castMusicVideo')
+				} else if (operation === 'priceCasting')
+					result = await api.call(this, 'POST', '/api/v1/music-video-castings/quote', {
+						song_id: locatorValue(this, 'songId', i),
+						...newBrief(this, i),
+					});
+				else if (operation === 'castMusicVideo')
 					result = await api.call(this, 'POST', '/api/v1/music-video-castings', {
 						song_id: locatorValue(this, 'songId', i),
 						...newBrief(this, i),
+						...agreed(this, i),
 					});
 				else if (operation === 'getCasting')
 					result = await api.call(
