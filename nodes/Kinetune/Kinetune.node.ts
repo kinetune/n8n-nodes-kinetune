@@ -2072,6 +2072,23 @@ export const MUSIC_VIDEO_STYLES = [
 	['Painterly', 'painterly', 'Moving like a painting (only models that make it)'],
 	['Anime', 'anime', 'Hand-drawn anime (only models that make it)'],
 	['Clay', 'clay', 'Stop-motion clay (only models that make it)'],
+	['Felt', 'felt', 'Stitched wool characters in small handmade sets (only models that make it)'],
+	[
+		'Collage',
+		'collage',
+		'Cut paper, torn photos and flat color, moving like a printed page (only models that make it)',
+	],
+	['Epic Fantasy', 'epic-fantasy', 'Castles, storms, embers and beams of light'],
+	[
+		'Miniature',
+		'miniature',
+		'Model sets and tiny figures filmed up close (only models that make it)',
+	],
+	[
+		'3D Animation',
+		'3d-animation',
+		'Rounded 3D characters, like an animated film (only models that make it)',
+	],
 ].map(([name, value, description]) => ({ name, value, description }));
 // Cover art Kinetune makes (the API's style, vibes, artist and words; video-types cover-art, held equal by the parity test).
 export const COVER_STYLES = [
@@ -5516,7 +5533,7 @@ const flatFields: INodeProperties[] = [
 		required: true,
 		placeholder: 'Late twenties, tall and athletic. A short silver bob, freckles…',
 		description:
-			'Who they are: looks, age, build, hair, style (10 to 600 characters). A made-up person of any age, never a real or famous person.',
+			'Who they are: looks, age, build, hair, style (10 to 600 characters). A made-up person of any age, an animal or a creature, never a real or famous person.',
 		displayOptions: { show: { operation: ['startCharacter'], characterMode: ['describe'] } },
 	},
 	{

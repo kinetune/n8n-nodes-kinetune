@@ -24,6 +24,8 @@
 Every operation of the [Kinetune](https://kinetune.com/?utm_source=github&utm_medium=readme&utm_campaign=n8n) app is here, and the node works as a tool for n8n's AI Agent too. Paid operations take the exact credits from a quote first, so a workflow never spends more than you saw.
 
 > [!TIP]
+> **New in 9.2.0:** five more **Visual Styles** for AI music videos and Motion videos: **Felt**, **Collage**, **Epic Fantasy**, **Miniature** and **3D Animation**.
+>
 > **New in 9.1.0:** make a music video like one you love: **Study Reference Video** takes a YouTube link or your own file, then **Reference: Video ID** makes one that resembles it, with your artist and your song. **Fast Cuts on the Beat** swaps places on the song's beat.
 >
 > **9.0.0:** **Cancel Video** is gone: once ordered, a video is made to its end. One that can't be made fails by itself and gives its credits back.
@@ -367,6 +369,10 @@ A **Motion Video** is a music video made with code: worlds, light, camera and ty
 MIT
 
 ## Changelog
+
+### 9.2.0
+
+- **Visual Style** has five more choices, for AI music videos and Motion videos: **Felt**, **Collage**, **Epic Fantasy**, **Miniature** and **3D Animation**.
 
 ### 9.1.0
 
