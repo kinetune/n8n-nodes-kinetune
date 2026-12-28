@@ -5062,7 +5062,7 @@ const flatFields: INodeProperties[] = [
 		default: '{\n  "cuts": []\n}',
 		required: true,
 		description:
-			'The whole edit, as edit in Get Music Video Edit, with what changed: cuts, look, trim, card and fade. In a cut, plays {from, to} keeps that part of its shot, slowed to fill the cut.',
+			"The whole edit, as edit in Get Music Video Edit, with what changed: cuts, look, trim, card, fade and lyrics ({style, colours}: the song's words over the picture, never on a face; Get Options lists the styles in music_video.lyric_styles). In a cut, plays {from, to} keeps that part of its shot, slowed to fill the cut.",
 		displayOptions: { show: { operation: ['editMusicVideo'] } },
 	},
 	{

@@ -24,6 +24,8 @@
 Every operation of the [Kinetune](https://kinetune.com/?utm_source=github&utm_medium=readme&utm_campaign=n8n) app is here, and the node works as a tool for n8n's AI Agent too. Paid operations take the exact credits from a quote first, so a workflow never spends more than you saw.
 
 > [!TIP]
+> **New in 9.3.0:** lyrics on a music video: **Edit Music Video** takes `lyrics` in its edit. The words follow the song in the lyric style you pick and never cover a face.
+>
 > **New in 9.2.0:** five more **Visual Styles** for AI music videos and Motion videos: **Felt**, **Collage**, **Epic Fantasy**, **Miniature** and **3D Animation**.
 >
 > **New in 9.1.0:** make a music video like one you love: **Study Reference Video** takes a YouTube link or your own file, then **Reference: Video ID** makes one that resembles it, with your artist and your song. **Fast Cuts on the Beat** swaps places on the song's beat.
@@ -369,6 +371,10 @@ A **Motion Video** is a music video made with code: worlds, light, camera and ty
 MIT
 
 ## Changelog
+
+### 9.3.0
+
+- **Edit Music Video** takes `lyrics` `{style, colours}` in the edit: the song's words over the picture, in one of Get Options' `music_video.lyric_styles`, placed shot by shot so they never cover a face
 
 ### 9.2.0
 
